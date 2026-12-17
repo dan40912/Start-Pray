@@ -82,21 +82,19 @@ previews, so verify actual mobile previews again after deployment.
 `src/lib/seo.js` only declares image dimensions when supplied explicitly. Other
 images no longer claim to be 1200 × 630 regardless of their actual dimensions.
 
-## Gallery Metadata
+## One Cover Per Prayer Card
 
-Prayer card gallery images are stored in the card `meta` array using a prefix:
+Prayer cards store one cover in `HomePrayerCard.image`. A card without an
+uploaded photo uses its generated cover. Older cards with an album use the
+first valid uploaded photo as their cover.
 
-```text
-gallery::/uploads/example.webp
-```
-
-Helpers:
-
-```text
-src/lib/card-meta.js
-```
-
-The helper parses normal info lines and gallery image references into separate lists.
+After deploying the updated application, preview the data cleanup with
+`npm run media:single-cover`. Apply it to the intended database with
+`npm run media:single-cover -- --apply`. The cleanup moves the first album
+photo to the cover, removes album references, keeps the card's other info
+lines, and records detached uploads for access control. Existing files stay
+in storage so photos shared by other records remain available. The cleanup
+can be rerun after an interrupted or concurrent edit.
 
 ## Voice
 

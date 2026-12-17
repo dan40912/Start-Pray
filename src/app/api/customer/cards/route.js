@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 
 import { ensureActiveCustomer } from "@/lib/customer-access";
+import { withoutCardGallery } from "@/lib/card-meta";
 import prisma from "@/lib/prisma";
 import { requireSessionUser } from "@/lib/server-session";
 
@@ -22,7 +23,7 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json(cards);
+    return NextResponse.json(cards.map(withoutCardGallery));
   } catch (error) {
     if (error?.code === "UNAUTHENTICATED") {
       return NextResponse.json({ message: "Please sign in." }, { status: 401 });

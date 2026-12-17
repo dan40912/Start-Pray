@@ -79,7 +79,7 @@ function buildOrder(sort) {
 export async function readHomeCards(options = {}) {
   const { sort = "recent", limit, skip, categorySlug, categoryId, search, include } = options;
 
-  const orderBy = buildOrder(sort);
+  const orderBy = [...buildOrder(sort), { id: "desc" }];
   const where = buildWhereClause({ categorySlug, categoryId, search });
 
   const cards = await prisma.homePrayerCard.findMany({

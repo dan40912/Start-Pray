@@ -7,9 +7,7 @@
    3. 深色不是另一個 theme 檔，是 `[data-surface="night"]` scope。
       每個 route 由 layout.js 依路徑宣告自己的 surface。
 
-   兩種表面的分工：
-     day   閱讀與書寫 — 註冊/登入、我的代禱、建立代禱、admin
-     night 沉浸情境   — 首頁 hero/globe、全球禱告室、代禱詳情、語音播放
+   公開頁面與會員功能使用 night，管理後台使用 day。
 
    檔案載入順序（layout.js）：globals → theme-modern → theme-detail…
    → tokens.css 必須放在最後，才能收編既有的變數名。
@@ -94,6 +92,8 @@
    night — 沉浸情境
    ===================================================================== */
 [data-surface="night"] {
+  color-scheme: dark;
+  accent-color: var(--accent);
   --surface-page: #0b1424;
   --surface-1: #111d33; /* 卡片：實色，不是 glass */
   --surface-2: #16243d;

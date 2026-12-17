@@ -160,7 +160,7 @@ export default async function RootLayout({ children }) {
         <html
           lang={dictionary.htmlLang}
           className={notoSerifTC.variable}
-          data-surface="day"
+          data-surface="night"
         >
           <head>
             <meta name="robots" content="noindex,nofollow" />
@@ -174,15 +174,14 @@ export default async function RootLayout({ children }) {
                 alignItems: "center",
                 justifyContent: "center",
                 padding: "4rem 1.5rem",
-                background:
-                  "linear-gradient(160deg, rgba(15, 23, 42, 0.92), rgba(37, 99, 235, 0.65))",
+                background: "var(--surface-page)",
               }}
             >
               <div
                 style={{
                   maxWidth: "640px",
                   width: "100%",
-                  background: "rgba(8, 13, 25, 0.85)",
+                  background: "var(--surface-1)",
                   borderRadius: "1.6rem",
                   padding: "3rem",
                   border: "1px solid rgba(148, 163, 184, 0.2)",
@@ -190,7 +189,7 @@ export default async function RootLayout({ children }) {
                   display: "grid",
                   gap: "1.75rem",
                   textAlign: "center",
-                  color: "#f8fafc",
+                  color: "var(--text-1)",
                 }}
               >
                 <div>
@@ -199,7 +198,7 @@ export default async function RootLayout({ children }) {
                       fontSize: "4rem",
                       fontWeight: 700,
                       letterSpacing: "0.1em",
-                      color: "#38bdf8",
+                      color: "var(--accent-text)",
                     }}
                   >
                     維護中
@@ -226,8 +225,8 @@ export default async function RootLayout({ children }) {
                       padding: "0.8rem 1.4rem",
                       borderRadius: "0.9rem",
                       border: "none",
-                      background: "linear-gradient(120deg, #0ea5e9, #38bdf8)",
-                      color: "#02121f",
+                      background: "var(--accent)",
+                      color: "var(--text-on-accent)",
                       fontWeight: 600,
                     }}
                   >

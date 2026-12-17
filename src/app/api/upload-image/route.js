@@ -31,7 +31,11 @@ export async function POST(request) {
     await ensureActiveCustomer(session);
 
     const data = await request.formData();
-    const file = data.get("file");
+    const files = data.getAll("file");
+    if (files.length > 1) {
+      return NextResponse.json({ message: "一次只能上傳一張圖片。" }, { status: 400 });
+    }
+    const [file] = files;
 
     if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
       return NextResponse.json(

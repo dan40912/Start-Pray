@@ -508,19 +508,7 @@ export default function SignupForm({ locale: localeProp = "zh-TW" }) {
       {status.message && (
         <div
           role="alert"
-          style={{
-            marginTop: "1rem",
-            padding: "1rem",
-            borderRadius: "0.75rem",
-            border:
-              status.state === "success"
-                ? "1px solid rgba(22,101,52,0.35)"
-                : "1px solid rgba(153,27,27,0.4)",
-            background: status.state === "success" ? "#dcfce7" : "#fee2e2",
-            color: status.state === "success" ? "#14532d" : "#7f1d1d",
-            fontWeight: 700,
-            lineHeight: 1.55
-          }}
+          className={`auth-status auth-status--${status.state === "success" ? "success" : "error"}`}
         >
           {status.message}
         </div>

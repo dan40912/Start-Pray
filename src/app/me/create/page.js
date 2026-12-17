@@ -7,21 +7,17 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import CardVoiceRecorder from "@/components/prayer-recorder/CardVoiceRecorder";
+import PrayerCoverUpload from "@/components/PrayerCoverUpload";
 import PrayerLocationField from "@/components/PrayerLocationField";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { MAX_CARD_DESCRIPTION_LENGTH } from "@/lib/card-limits";
-import { buildCardMetaArray } from "@/lib/card-meta";
+import { isInternalUploadUrl } from "@/lib/card-meta";
+import { findCountryFocus, TAIPEI_LOCATION } from "@/lib/countryFocus";
 import { buildDefaultThumbnailUrl } from "@/lib/default-thumbnail";
+import { formatPrayerOgTitle } from "@/lib/prayer-og-title.mjs";
 
 const APPROXIMATE_LOCATION_LABEL = "\u5927\u81f4\u4f4d\u7f6e";
-const TAIPEI_LOCATION = {
-  locationKey: "",
-  locationCity: APPROXIMATE_LOCATION_LABEL,
-  locationCountry: "",
-  locationLat: "25.033000",
-  locationLng: "121.565400",
-};
 
 const INITIAL_FORM = {
   title: "",
@@ -40,27 +36,10 @@ const INITIAL_FORM = {
   website: "",
 };
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const MAX_GALLERY_IMAGES = 3;
 // 路由改成 /me 之後這個 key 刻意不動：換掉等於把所有人正在寫的草稿
 // 從 localStorage 裡弄丟。
 const DRAFT_STORAGE_KEY = "customer-portal-create-draft-v1";
 const AUTO_SAVE_DELAY_MS = 700;
-const UPLOADS_PREFIX = "/uploads/";
-
-function isInternalUploadUrl(value) {
-  return typeof value === "string" && value.startsWith(UPLOADS_PREFIX);
-}
-
-function normalizeUploadedImage(item) {
-  if (!item || typeof item !== "object") return null;
-  const url = typeof item.url === "string" ? item.url.trim() : "";
-  if (!isInternalUploadUrl(url)) return null;
-  const name =
-    typeof item.name === "string" && item.name.trim() ? item.name.trim() : "uploaded-image";
-  return { url, name };
-}
-
 export default function CustomerPortalCreatePage() {
   const authUser = useAuthSession();
   const router = useRouter();
@@ -75,12 +54,11 @@ export default function CustomerPortalCreatePage() {
   const [categories, setCategories] = useState([]);
   const [categoryId, setCategoryId] = useState(null);
   const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [uploadedImages, setUploadedImages] = useState([]);
+  const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isUploadingVoice, setIsUploadingVoice] = useState(false);
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState(null);
 
-  const uploadLockRef = useRef(false);
   const guestTermsRef = useRef(null);
 
   useEffect(() => {
@@ -99,29 +77,29 @@ export default function CustomerPortalCreatePage() {
       );
       if (!hasDraftContent) return;
 
-      const safeUploadedImages = Array.isArray(draft.uploadedImages)
-        ? draft.uploadedImages
-            .map(normalizeUploadedImage)
-            .filter(Boolean)
-            .slice(0, MAX_GALLERY_IMAGES)
-        : [];
       const draftCover = typeof draft?.form?.image === "string" ? draft.form.image.trim() : "";
-      const safeCoverImage = isInternalUploadUrl(draftCover)
-        ? draftCover
-        : safeUploadedImages[0]?.url || "";
+      const firstDraftPhoto = Array.isArray(draft.uploadedImages)
+        ? draft.uploadedImages.find((item) => isInternalUploadUrl(item?.url))
+        : null;
+      const safeCoverImage = firstDraftPhoto?.url || (isInternalUploadUrl(draftCover) ? draftCover : "");
+      const locationLat = draft.form?.locationLat || TAIPEI_LOCATION.locationLat;
+      const locationLng = draft.form?.locationLng || TAIPEI_LOCATION.locationLng;
+      const isTaipeiDefault = locationLat === TAIPEI_LOCATION.locationLat &&
+        locationLng === TAIPEI_LOCATION.locationLng;
+      const draftCountry = findCountryFocus(draft.form?.locationCountry);
 
       setForm((prev) => ({
         ...prev,
         ...draft.form,
         shareToThreads: false,
         image: safeCoverImage,
-        locationKey: "",
-        locationCity: APPROXIMATE_LOCATION_LABEL,
-        locationCountry: "",
-        locationLat: draft.form?.locationLat || TAIPEI_LOCATION.locationLat,
-        locationLng: draft.form?.locationLng || TAIPEI_LOCATION.locationLng,
+        locationKey: draftCountry?.key || (isTaipeiDefault ? TAIPEI_LOCATION.locationKey : ""),
+        locationCity: draftCountry?.city ||
+          (isTaipeiDefault ? TAIPEI_LOCATION.locationCity : APPROXIMATE_LOCATION_LABEL),
+        locationCountry: draftCountry?.country || (isTaipeiDefault ? TAIPEI_LOCATION.locationCountry : ""),
+        locationLat,
+        locationLng,
       }));
-      setUploadedImages(safeUploadedImages);
       if (Number.isFinite(draft.categoryId)) {
         setCategoryId((prev) => prev ?? draft.categoryId);
       }
@@ -137,7 +115,7 @@ export default function CustomerPortalCreatePage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const hasContent = Boolean(
-      form.title.trim() || form.description.trim() || form.image.trim() || uploadedImages.length
+      form.title.trim() || form.description.trim() || form.image.trim()
     );
     if (!hasContent) {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -153,7 +131,6 @@ export default function CustomerPortalCreatePage() {
           JSON.stringify({
             form: { ...form, shareToThreads: false },
             categoryId,
-            uploadedImages,
             savedAt,
           })
         );
@@ -164,7 +141,7 @@ export default function CustomerPortalCreatePage() {
     }, AUTO_SAVE_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [form, categoryId, uploadedImages]);
+  }, [form, categoryId]);
 
   useEffect(() => {
     let mounted = true;
@@ -216,116 +193,9 @@ export default function CustomerPortalCreatePage() {
     setForm((prev) => ({ ...prev, ...nextLocation }));
   };
 
-  const handleFileChange = async (event) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
-
-    if (!files.length) return;
-    if (!authUser?.id) {
-      setStatus({ type: "error", message: "訪客可以先送出文字代禱；圖片上傳需登入會員。" });
-      return;
-    }
-    if (uploadLockRef.current) return;
-
-    const currentImages = uploadedImages.slice(0, MAX_GALLERY_IMAGES);
-    const availableSlots = MAX_GALLERY_IMAGES - currentImages.length;
-    if (availableSlots <= 0) {
-      setStatus({ type: "error", message: `最多只能上傳 ${MAX_GALLERY_IMAGES} 張圖片` });
-      return;
-    }
-
-    const imageFiles = files.filter((file) => file.type.startsWith("image/"));
-    if (!imageFiles.length) {
-      setStatus({ type: "error", message: "請選擇圖片檔案" });
-      return;
-    }
-
-    const selected = imageFiles.slice(0, availableSlots);
-    const uploadedBatch = [];
-    let successCount = 0;
-    let lastError = "";
-
-    uploadLockRef.current = true;
-    setIsUploadingImage(true);
-    setStatus({ type: "info", message: "圖片上傳中..." });
-
-    try {
-      for (const file of selected) {
-        if (file.size > MAX_UPLOAD_BYTES) {
-          lastError = `${file.name} 超過 10MB 限制`;
-          continue;
-        }
-
-        const formData = new FormData();
-        formData.append("file", file);
-
-        try {
-          const response = await fetch("/api/upload-image", {
-            method: "POST",
-            body: formData,
-          });
-
-          if (!response.ok) {
-            const error = await response.json().catch(() => ({ message: "圖片上傳失敗" }));
-            throw new Error(error.message || "圖片上傳失敗");
-          }
-
-          const result = await response.json();
-          const image = normalizeUploadedImage({ url: result.url, name: file.name });
-          if (!image) {
-            throw new Error("上傳圖片來源不合法，請重新上傳");
-          }
-          if (!uploadedBatch.some((item) => item.url === image.url)) {
-            uploadedBatch.push(image);
-            successCount += 1;
-          }
-        } catch (error) {
-          console.error("圖片上傳失敗:", error);
-          lastError = error.message || "圖片上傳失敗";
-        }
-      }
-    } finally {
-      uploadLockRef.current = false;
-      setIsUploadingImage(false);
-    }
-
-    const mergedImages = [...currentImages];
-    for (const image of uploadedBatch) {
-      if (mergedImages.some((item) => item.url === image.url)) continue;
-      mergedImages.push(image);
-      if (mergedImages.length >= MAX_GALLERY_IMAGES) break;
-    }
-
-    setUploadedImages(mergedImages);
-
-    if (successCount > 0) {
-      setStatus({ type: "success", message: `已上傳 ${successCount} 張圖片` });
-    } else if (lastError) {
-      setStatus({ type: "error", message: lastError });
-    } else if (!mergedImages.length) {
-      setStatus(null);
-    }
-
-    if (!form.image.trim() && mergedImages.length) {
-      setForm((prev) => ({ ...prev, image: mergedImages[mergedImages.length - 1].url }));
-    }
-  };
-
-  const selectUploadedImage = (url) => {
-    setForm((prev) => ({ ...prev, image: url }));
-    setStatus(null);
-  };
-
-  const removeUploadedImage = (url) => {
-    const next = uploadedImages.filter((item) => item.url !== url);
-    setUploadedImages(next);
-    if (form.image === url) {
-      setForm((prev) => ({ ...prev, image: next[0]?.url ?? "" }));
-    }
-  };
-
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (submitting || isUploadingImage || isUploadingVoice) return;
 
     if (!categoryId) {
       setStatus({ type: "error", message: "請選擇分類" });
@@ -361,7 +231,6 @@ export default function CustomerPortalCreatePage() {
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
-    const galleryUrls = uploadedImages.map((item) => item.url).filter(isInternalUploadUrl);
     const coverImage = uploadedCoverImage || buildDefaultThumbnailUrl(form.title);
 
     const payload = {
@@ -377,7 +246,7 @@ export default function CustomerPortalCreatePage() {
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
-      meta: buildCardMetaArray(infoLines, galleryUrls),
+      meta: infoLines,
       detailsHref: form.detailsHref.trim(),
       voiceHref: form.voiceHref.trim(),
       categoryId,
@@ -424,7 +293,6 @@ export default function CustomerPortalCreatePage() {
             : "你的禱告已加入世界地圖，你所在的地區會亮起來。",
       });
       setForm(INITIAL_FORM);
-      setUploadedImages([]);
       if (typeof window !== "undefined") {
         window.localStorage.removeItem(DRAFT_STORAGE_KEY);
       }
@@ -447,7 +315,13 @@ export default function CustomerPortalCreatePage() {
     guestTermsRef.current?.focus();
   };
 
-  const previewImage = form.image.trim() || buildDefaultThumbnailUrl(form.title || "代禱預覽");
+  const uploadedPreviewImage = form.image.trim();
+  const previewTitle = formatPrayerOgTitle(form.title);
+  const selectedCountry = findCountryFocus(form.locationCountry);
+  const isDefaultLocation =
+    form.locationLat === TAIPEI_LOCATION.locationLat && form.locationLng === TAIPEI_LOCATION.locationLng;
+  const locationSummary = selectedCountry?.localLabel ||
+    (isDefaultLocation ? "台灣台北附近" : "已設定大致位置");
   const isGuestUser = !authUser?.id;
   const needsGuestTerms = isGuestUser && !form.acceptedGuestTerms;
 
@@ -634,19 +508,22 @@ export default function CustomerPortalCreatePage() {
               />
             ) : null}
 
-            <details className="customer-create__advanced customer-create__location-details">
+            <details
+              className="customer-create__advanced customer-create__location-details"
+              onToggle={(event) => setShowLocationPicker(event.currentTarget.open)}
+            >
               <summary>
                 地圖上的大概位置
                 <small>
                   目前：
-                  {form.locationCity && form.locationCity !== APPROXIMATE_LOCATION_LABEL
-                    ? form.locationCity
-                    : form.locationCountry || "台灣台北附近"}
+                  {locationSummary}
                 </small>
               </summary>
               <div className="customer-create__advanced-body">
                 <p className="cp-helper">地圖只顯示大概位置，不會顯示你的精確地址。</p>
-                <PrayerLocationField value={form} onChange={updateLocation} disabled={submitting} />
+                {showLocationPicker ? (
+                  <PrayerLocationField value={form} onChange={updateLocation} disabled={submitting} />
+                ) : null}
               </div>
             </details>
 
@@ -666,48 +543,15 @@ export default function CustomerPortalCreatePage() {
                   <p className="cp-helper">訪客可以先送出文字代禱；登入後可加入語音和上傳圖片。</p>
                 )}
 
-                <div className="customer-create__row">
-                  <label className="customer-create__file-label">
-                    <span>上傳圖片（最多 3 張）</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      onChange={handleFileChange}
-                      disabled={
-                        !authUser?.id || isUploadingImage || uploadedImages.length >= MAX_GALLERY_IMAGES
-                      }
-                    />
-                    <small className="cp-helper">
-                      {authUser?.id
-                        ? `支援 JPG、PNG、WEBP，每張上限 10MB，最多 ${MAX_GALLERY_IMAGES} 張。圖片上傳後會壓縮儲存；不支援外部圖片網址。`
-                        : "訪客送出會使用系統預設圖片；登入後可上傳圖片。"}
-                    </small>
-                  </label>
-                  {uploadedImages.length ? (
-                    <div className="customer-create__gallery">
-                      {uploadedImages.map(({ url, name }) => {
-                        const isActive = form.image === url;
-                        return (
-                          <figure
-                            key={url}
-                            className={`customer-create__gallery-item${isActive ? " active" : ""}`}
-                          >
-                            <button type="button" onClick={() => selectUploadedImage(url)}>
-                              <img src={url} alt={name} />
-                            </button>
-                            <figcaption>
-                              <span title={name}>{name}</span>
-                              <button type="button" onClick={() => removeUploadedImage(url)}>
-                                移除
-                              </button>
-                            </figcaption>
-                          </figure>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                </div>
+                {authUser?.id ? (
+                  <PrayerCoverUpload
+                    image={form.image}
+                    onChange={(image) => setForm((prev) => ({ ...prev, image }))}
+                    onStatus={setStatus}
+                    onUploadingChange={setIsUploadingImage}
+                    disabled={submitting || isUploadingImage}
+                  />
+                ) : null}
 
               </div>
             </details>
@@ -727,8 +571,19 @@ export default function CustomerPortalCreatePage() {
               </p>
             ) : (
               <article className="customer-create__card-preview">
-                <img src={previewImage} alt="" />
-                <div>
+                {uploadedPreviewImage ? (
+                  <img src={uploadedPreviewImage} alt="" />
+                ) : (
+                  <div className="customer-create__og-preview" aria-hidden="true">
+                    <div className="customer-create__og-art">
+                      <div className="customer-create__og-heading">
+                        {previewTitle}
+                        <span>Start Pray</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div className="customer-create__card-preview-copy">
                   <span>{categories.find((category) => category.id === categoryId)?.name || "代禱"}</span>
                   <strong>{form.title.trim() || "你的代禱標題會顯示在這裡"}</strong>
                   <p>{form.description.trim() || "你的代禱內容會顯示在這裡"}</p>
@@ -796,9 +651,7 @@ export default function CustomerPortalCreatePage() {
 
       <style jsx>{`
         .customer-create {
-          background:
-            radial-gradient(circle at 8% 12%, rgba(59, 130, 246, 0.12), transparent 42%),
-            radial-gradient(circle at 90% 82%, rgba(20, 184, 166, 0.1), transparent 46%);
+          background: var(--surface-page);
           padding-bottom: 4rem;
         }
 
@@ -966,13 +819,54 @@ export default function CustomerPortalCreatePage() {
           background: var(--surface-2);
         }
 
-        .customer-create__card-preview > div {
+        .customer-create__og-preview {
+          display: grid;
+          place-items: center;
+          background: #131e36;
+        }
+
+        .customer-create__og-art {
+          position: relative;
+          width: min(100%, 520px);
+          aspect-ratio: 1200 / 630;
+          container-type: inline-size;
+          color: #fff;
+          font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+          font-weight: 700;
+          text-align: center;
+        }
+
+        .customer-create__og-art::before {
+          content: "";
+          position: absolute;
+          inset: 13.5% auto auto 47.5%;
+          width: 5%;
+          height: 0.65%;
+          background: var(--accent);
+        }
+
+        .customer-create__og-heading {
+          position: absolute;
+          inset: 43.65% 25% auto;
+          transform: translateY(-50%);
+          font-size: 6.67cqi;
+          line-height: 1.18;
+          overflow-wrap: anywhere;
+        }
+
+        .customer-create__og-heading span {
+          position: absolute;
+          inset: calc(100% + 3.33cqi) 0 auto;
+          font-size: 2.5cqi;
+        }
+
+        .customer-create__card-preview-copy {
           display: grid;
           gap: 0.25rem;
           padding: 0.75rem;
         }
 
-        .customer-create__card-preview span {
+        .customer-create__card-preview-copy > span {
           color: var(--link);
           font-size: 0.75rem;
           font-weight: 800;
@@ -990,6 +884,11 @@ export default function CustomerPortalCreatePage() {
           color: var(--text-2);
           font-size: 0.82rem;
           line-height: 1.55;
+        }
+
+        .customer-create__card-preview p {
+          white-space: pre-line;
+          overflow-wrap: anywhere;
         }
 
         .customer-create__private-preview {
@@ -1072,7 +971,7 @@ export default function CustomerPortalCreatePage() {
           width: 20px;
           height: 20px;
           margin-top: 0.15rem;
-          accent-color: #38bdf8;
+          accent-color: var(--accent);
         }
 
         .customer-create__privacy-card span {
@@ -1148,7 +1047,7 @@ export default function CustomerPortalCreatePage() {
           border: 1px solid rgba(148, 163, 184, 0.28);
           border-radius: 999px;
           padding: 0 0.8rem;
-          color: #cbd5e1;
+          color: var(--text-2);
           background: var(--surface-2);
           cursor: pointer;
           font-weight: 900;
@@ -1284,7 +1183,7 @@ export default function CustomerPortalCreatePage() {
             border: 0;
             border-top: 1px solid var(--line-1);
             border-radius: 14px 14px 0 0;
-            background: rgba(255, 255, 255, 0.97);
+            background: var(--surface-1);
             box-shadow: 0 -8px 24px rgba(16, 24, 40, 0.12);
             backdrop-filter: blur(14px);
           }
@@ -1332,94 +1231,6 @@ export default function CustomerPortalCreatePage() {
           gap: 0.85rem;
           border-top: 1px solid rgba(148, 163, 184, 0.14);
           padding: 0.85rem;
-        }
-
-        .customer-create__gallery {
-          display: grid;
-          gap: 12px;
-          margin-top: 12px;
-          grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-        }
-
-        @media (max-width: 640px) {
-          .customer-create__gallery {
-            gap: 10px;
-          }
-        }
-
-        @media (max-width: 480px) {
-          .customer-create__gallery {
-            grid-auto-flow: column;
-            grid-auto-columns: minmax(160px, 1fr);
-            overflow-x: auto;
-            padding-bottom: 6px;
-            scroll-snap-type: x proximity;
-            -webkit-overflow-scrolling: touch;
-          }
-        }
-
-        .customer-create__gallery-item {
-          border: 1px solid #d1d5db;
-          border-radius: 12px;
-          overflow: hidden;
-          background: #fff;
-          display: flex;
-          flex-direction: column;
-          gap: 4px;
-        }
-
-        .customer-create__gallery-item.active {
-          border-color: #2563eb;
-          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
-        }
-
-        .customer-create__gallery-item button {
-          all: unset;
-          cursor: pointer;
-          display: block;
-          width: 100%;
-          aspect-ratio: 4 / 3;
-        }
-
-        .customer-create__gallery-item img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-
-        .customer-create__gallery-item figcaption {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          padding: 4px 8px 8px;
-          font-size: 12px;
-        }
-
-        @media (max-width: 480px) {
-          .customer-create__gallery-item {
-            scroll-snap-align: start;
-          }
-
-          .customer-create__gallery-item figcaption {
-            font-size: 11px;
-          }
-        }
-
-        .customer-create__gallery-item figcaption button {
-          all: unset;
-          cursor: pointer;
-          color: #dc2626;
-        }
-
-        .customer-create__gallery-item figcaption span {
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-          max-width: 100%;
-        }
-
-        .customer-create__file-label input[type="file"] {
-          width: 100%;
         }
 
         .customer-create__honeypot {
