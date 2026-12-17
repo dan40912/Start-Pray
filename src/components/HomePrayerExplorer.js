@@ -30,8 +30,8 @@ function buildQuery(params = {}) {
   return qs ? `?${qs}` : "";
 }
 
-async function fetchCards(params = {}, { signal } = {}) {
-  const response = await fetch(`/api/home-cards${buildQuery(params)}`, {
+async function fetchCards(query, signal) {
+  const response = await fetch(`/api/home-cards${query}`, {
     cache: "no-store",
     signal,
   });
@@ -95,8 +95,6 @@ export default function HomePrayerExplorer({
   initialSort = DEFAULT_SORT,
   showSortControls = false,
   sortOptions = null,
-  // 首頁在手機上只露出前 6 張卡（見 theme-modern.css 的 --mobile-limit），其餘交給
-  // 「看所有代禱」，避免首頁變成無止盡的長牆。
   mobileCardLimit = 0,
   viewAllHref = "",
   viewAllLabel = "",
@@ -120,18 +118,26 @@ export default function HomePrayerExplorer({
   const [categories] = useState(initialCategories);
   const [activeCategory, setActiveCategory] = useState(initialActiveSlug);
   const [sortOrder, setSortOrder] = useState(initialSort || DEFAULT_SORT);
-  const [cards, setCards] = useState(initialCards);
-  const [isLoading, setIsLoading] = useState(false);
-  const [loadError, setLoadError] = useState(null);
-
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [isSearchLoading, setIsSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState(null);
-  const [hasSearched, setHasSearched] = useState(false);
+  const [page, setPage] = useState(1);
+  const [isMobile, setIsMobile] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [result, setResult] = useState(null);
 
-  const debounceTimeoutRef = useRef(null);
-  const searchControllerRef = useRef(null);
+  const headingRef = useRef(null);
+  const skipSearchDelay = useRef(false);
+
+  useEffect(() => {
+    if (!mobileCardLimit) return;
+    const viewport = window.matchMedia("(max-width: 640px)");
+    const updateViewport = () => {
+      setIsMobile(viewport.matches);
+      setPage(1);
+    };
+    updateViewport();
+    viewport.addEventListener("change", updateViewport);
+    return () => viewport.removeEventListener("change", updateViewport);
+  }, [mobileCardLimit]);
 
   const topCategories = useMemo(() => categories.slice(0, 5), [categories]);
 
@@ -158,209 +164,101 @@ export default function HomePrayerExplorer({
   );
 
   const trimmedQuery = searchQuery.trim();
-
-  const runSearch = useCallback(async (query, { signal } = {}) => {
-    if (!query) return;
-
-    setIsSearchLoading(true);
-    setSearchError(null);
-    try {
-      const results = await fetchCards(
-        { search: query, limit: resolvedCardLimit * 2, sort: sortOrder },
-        { signal }
-      );
-      setSearchResults(results);
-      setHasSearched(true);
-    } catch (error) {
-      if (error.name === "AbortError") return;
-      console.warn("[HomePrayerExplorer] search failed", error);
-      setSearchError(text.searchFailed);
-      setHasSearched(true);
-    } finally {
-      setIsSearchLoading(false);
-    }
-    // sortOrder is a dependency on purpose: changing the order re-runs the search effect below.
-  }, [resolvedCardLimit, sortOrder, text.searchFailed]);
+  const isShowingSearchResults = Boolean(trimmedQuery);
+  const pageSize = isMobile ? mobileCardLimit : resolvedCardLimit;
+  const useInitialCards = page === 1 && !trimmedQuery && activeCategory === initialActiveSlug &&
+    sortOrder === (initialSort || DEFAULT_SORT);
+  const query = buildQuery({
+    category: !trimmedQuery && activeCategory !== POPULAR_SLUG ? activeCategory : undefined,
+    search: trimmedQuery,
+    sort: sortOrder,
+    limit: pageSize + 1,
+    skip: (page - 1) * pageSize,
+  });
 
   useEffect(() => {
-    if (debounceTimeoutRef.current) {
-      clearTimeout(debounceTimeoutRef.current);
-      debounceTimeoutRef.current = null;
-    }
-    if (searchControllerRef.current) {
-      searchControllerRef.current.abort();
-      searchControllerRef.current = null;
-    }
-
-    if (!trimmedQuery) {
-      setSearchResults([]);
-      setIsSearchLoading(false);
-      setSearchError(null);
-      setHasSearched(false);
-      return undefined;
-    }
-
+    if (useInitialCards) return;
     const controller = new AbortController();
-    searchControllerRef.current = controller;
-
-    debounceTimeoutRef.current = setTimeout(() => {
-      runSearch(trimmedQuery, { signal: controller.signal }).finally(() => {
-        if (searchControllerRef.current === controller) {
-          searchControllerRef.current = null;
-        }
-      });
-    }, SEARCH_DEBOUNCE);
-
-    return () => {
-      if (debounceTimeoutRef.current) {
-        clearTimeout(debounceTimeoutRef.current);
-        debounceTimeoutRef.current = null;
-      }
-      controller.abort();
-      if (searchControllerRef.current === controller) {
-        searchControllerRef.current = null;
+    const loadPage = async () => {
+      try {
+        const cards = await fetchCards(query, controller.signal);
+        if (!controller.signal.aborted) setResult({ query, reload, cards });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.warn("[HomePrayerExplorer] load failed", error);
+        setResult({ query, reload, error: true });
       }
     };
-  }, [trimmedQuery, runSearch]);
+    const delay = trimmedQuery && page === 1 && !skipSearchDelay.current ? SEARCH_DEBOUNCE : 0;
+    const timeout = setTimeout(loadPage, delay);
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [page, query, reload, trimmedQuery, useInitialCards]);
 
-  const displayCards = trimmedQuery ? searchResults : cards;
-  const displayIsLoading = trimmedQuery ? isSearchLoading : isLoading;
-  const displayError = trimmedQuery ? searchError : loadError;
-  const isShowingSearchResults = Boolean(trimmedQuery);
-  const suggestions = isShowingSearchResults ? searchResults.slice(0, SUGGESTION_LIMIT) : [];
-  const showSuggestions = Boolean(
-    trimmedQuery && (isSearchLoading || searchError || suggestions.length > 0 || hasSearched)
-  );
-  const queueCards = useMemo(
-    () => (Array.isArray(displayCards) ? displayCards.slice(0, resolvedCardLimit) : []),
-    [displayCards, resolvedCardLimit]
-  );
-  const queueSignature = useMemo(
-    () =>
-      queueCards
-        .map((card) => `${card?.id ?? ""}:${card?.voiceHref ?? ""}:${card?._count?.responses ?? 0}`)
-        .join("|"),
-    [queueCards]
-  );
+  const currentResult = result?.query === query && result.reload === reload ? result : null;
+  const pageCards = useInitialCards ? initialCards : currentResult?.cards;
+  const displayCards = useMemo(() => pageCards?.slice(0, pageSize) ?? [], [pageCards, pageSize]);
+  const displayIsLoading = !useInitialCards && !currentResult;
+  const displayError = currentResult?.error && (trimmedQuery ? text.searchFailed : text.loadFailed);
+  const hasNextPage = (pageCards?.length ?? 0) > pageSize;
 
-  const loadCards = async (slug, sort) => {
-    setIsLoading(true);
-    setLoadError(null);
+  const isSearchLoading = isShowingSearchResults && displayIsLoading;
+  const searchError = isShowingSearchResults && displayError;
+  const suggestions = isShowingSearchResults ? displayCards.slice(0, SUGGESTION_LIMIT) : [];
+  const hasSearched = isShowingSearchResults && !displayIsLoading;
+  const showSuggestions = isShowingSearchResults && page === 1;
 
-    try {
-      const params = { limit: resolvedCardLimit, sort };
-      if (slug !== POPULAR_SLUG) params.category = slug;
-      const nextCards = await fetchCards(params);
-      setCards(nextCards);
-    } catch (error) {
-      console.warn("[HomePrayerExplorer] load failed", error);
-      setLoadError(text.loadFailed);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleCategorySelect = async (slug) => {
-    if (!slug) return;
-    if (slug === activeCategory && !isShowingSearchResults) return;
-
+  const handleCategorySelect = (slug) => {
     setActiveCategory(slug);
     setSearchQuery("");
-    setHasSearched(false);
-    setSearchResults([]);
-    setSearchError(null);
-    await loadCards(slug, sortOrder);
+    setPage(1);
   };
 
   const handleSortChange = (sort) => {
-    if (!sort || sort === sortOrder) return;
+    skipSearchDelay.current = true;
     setSortOrder(sort);
-    // Search results re-sort through the search effect (runSearch depends on sortOrder).
-    if (isShowingSearchResults) return;
-    void loadCards(activeCategory || POPULAR_SLUG, sort);
+    setPage(1);
   };
 
   const handleSearchChange = (event) => {
-    const value = event?.target?.value ?? "";
-    setSearchQuery(value);
-    setHasSearched(false);
-    if (value.trim()) {
-      setActiveCategory(null);
-    } else {
-      setSearchResults([]);
-      setSearchError(null);
-      setActiveCategory((prev) => prev || POPULAR_SLUG);
-    }
-  };
-  const handleResetToPopular = () => {
-    setSearchQuery("");
-    setHasSearched(false);
-    setSearchResults([]);
-    setSearchError(null);
-    void handleCategorySelect(POPULAR_SLUG);
+    skipSearchDelay.current = false;
+    setSearchQuery(event.target.value);
+    setPage(1);
   };
 
+  const handleResetToPopular = () => handleCategorySelect(POPULAR_SLUG);
+
   const handleRetryLoad = () => {
-    if (trimmedQuery) {
-      handleSearchSubmit();
-      return;
-    }
-    void handleCategorySelect(activeCategory || POPULAR_SLUG);
+    skipSearchDelay.current = true;
+    setReload((value) => value + 1);
   };
 
   const handleSearchSubmit = () => {
-    const query = trimmedQuery;
-    if (!query) return;
-    setActiveCategory(null);
-
-    if (debounceTimeoutRef.current) {
-      clearTimeout(debounceTimeoutRef.current);
-      debounceTimeoutRef.current = null;
-    }
-    if (searchControllerRef.current) {
-      searchControllerRef.current.abort();
-      searchControllerRef.current = null;
-    }
-
-    const controller = new AbortController();
-    searchControllerRef.current = controller;
-    runSearch(query, { signal: controller.signal }).finally(() => {
-      if (searchControllerRef.current === controller) {
-        searchControllerRef.current = null;
-      }
-    });
+    if (!trimmedQuery) return;
+    setPage(1);
+    handleRetryLoad();
   };
 
   const handleQuickTagSearch = (keyword) => {
-    const query = (keyword || "").trim();
-    if (!query) return;
-    setSearchQuery(query);
-    setHasSearched(false);
-    setActiveCategory(null);
+    setSearchQuery(keyword);
+    setPage(1);
+    handleRetryLoad();
+  };
 
-    if (debounceTimeoutRef.current) {
-      clearTimeout(debounceTimeoutRef.current);
-      debounceTimeoutRef.current = null;
-    }
-    if (searchControllerRef.current) {
-      searchControllerRef.current.abort();
-      searchControllerRef.current = null;
-    }
-
-    const controller = new AbortController();
-    searchControllerRef.current = controller;
-    runSearch(query, { signal: controller.signal }).finally(() => {
-      if (searchControllerRef.current === controller) {
-        searchControllerRef.current = null;
-      }
-    });
+  const handlePageChange = (nextPage) => {
+    skipSearchDelay.current = true;
+    setPage(nextPage);
+    headingRef.current?.focus({ preventScroll: true });
+    headingRef.current?.scrollIntoView({ block: "start" });
   };
 
   useEffect(() => {
-    if (displayIsLoading && !queueCards.length) return;
-    const tracks = dedupeTracks(queueCards.map((card) => buildPrimaryTrack(card, text)));
+    if (displayIsLoading) return;
+    const tracks = dedupeTracks(displayCards.map((card) => buildPrimaryTrack(card, text)));
     setQueue(tracks, -1);
-  }, [displayIsLoading, queueCards, queueSignature, setQueue, text]);
+  }, [displayIsLoading, displayCards, setQueue, text]);
 
   const handlePlayCard = useCallback(
     (event, card) => {
@@ -533,7 +431,7 @@ export default function HomePrayerExplorer({
 
       <div className="home-category-grid">
         {categoryItems.map((category) => {
-          const isActive = category.slug && category.slug === activeCategory;
+          const isActive = !isShowingSearchResults && category.slug === activeCategory;
           return (
             <button
               key={category.slug}
@@ -557,7 +455,7 @@ export default function HomePrayerExplorer({
 
       <div className="home-cards">
         <div className="home-cards__header" aria-live="polite">
-          <h3>{headingText}</h3>
+          <h3 ref={headingRef} tabIndex={-1}>{headingText}</h3>
           {showSortControls ? (
             <div className="home-cards__sort" role="group" aria-label={text.sortLabel}>
               {resolvedSortOptions.map((option) => (
@@ -583,9 +481,7 @@ export default function HomePrayerExplorer({
           ) : null}
         </div>
 
-        <div
-          className={`home-card-grid${mobileCardLimit > 0 ? " home-card-grid--mobile-limit" : ""}`}
-        >
+        <div className="home-card-grid" aria-busy={displayIsLoading}>
           {displayCards.map((card) => {
             const responseCount =
               card?.responseCount ?? card?._count?.responses ?? card?.responsesCount ?? 0;
@@ -634,6 +530,29 @@ export default function HomePrayerExplorer({
             </div>
           ) : null}
         </div>
+        {page > 1 || hasNextPage ? (
+          <nav className="home-cards__pagination" aria-label={text.paginationLabel}>
+            <button
+              type="button"
+              className="home-explorer__action-btn"
+              onClick={() => handlePageChange(page - 1)}
+              disabled={page === 1}
+            >
+              {text.previousPage}
+            </button>
+            <span aria-current="page" aria-live="polite">
+              {text.pageNumber.replace("{page}", String(page))}
+            </span>
+            <button
+              type="button"
+              className="home-explorer__action-btn"
+              onClick={() => handlePageChange(page + 1)}
+              disabled={!hasNextPage}
+            >
+              {text.nextPage}
+            </button>
+          </nav>
+        ) : null}
         {viewAllHref && viewAllLabel && displayCards.length > 0 ? (
           <div className="home-explorer__view-all">
             <Link href={viewAllHref} className="home-explorer__intro-action" prefetch={false}>

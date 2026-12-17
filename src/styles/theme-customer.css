@@ -766,19 +766,8 @@ footer .footer-social--disabled {
 
 .customer-create__form select,
 .customer-create__form select option {
-  color: #111827;
-  background: #ffffff;
-}
-
-.customer-create__gallery-item {
-  background: var(--surface-3);
-  border: 1px solid var(--line-1);
-  border-radius: 1rem;
-}
-
-.customer-create__gallery-item.active {
-  border-color: rgba(96, 165, 250, 0.6);
-  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+  color: var(--text-1);
+  background-color: var(--surface-2);
 }
 
 .customer-create__preview {

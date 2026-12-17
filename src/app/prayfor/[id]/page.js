@@ -10,12 +10,12 @@ import DetailPrayerListenButton from "@/components/prayer-detail/DetailPrayerLis
 import PrayerCard from "@/components/PrayerCard";
 import PrayerRequestActions from "@/components/PrayerRequestActions";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { parseCardMeta } from "@/lib/card-meta";
+import { isDefaultThumbnailUrl } from "@/lib/default-thumbnail";
 import { readAdjacentHomeCards, readHomeCard, readRelatedHomeCards } from "@/lib/homeCards";
-import { sanitizeHtmlForDisplay, sanitizeHtmlToPlainText } from "@/lib/htmlSanitizer";
+import { formatPrayerDescription, sanitizeHtmlToPlainText } from "@/lib/htmlSanitizer";
 import { getDictionary, localizePath, normalizeLocale } from "@/lib/i18n";
 import { resolveServerAudioUrl } from "@/lib/server-audio";
-import { buildPageMetadata } from "@/lib/seo";
+import { buildPageMetadata, buildPrayerOgImagePath } from "@/lib/seo";
 
 import "@/styles/theme-detail.css";
 
@@ -76,7 +76,7 @@ export async function generateMetadata({ params }) {
     title: card.title ? `${card.title} - 禱告內容` : "禱告內容",
     description: buildPrayerMetaDescription(card.description),
     path: `/prayfor/${card.id}`,
-    image: `/api/prayer-og/${card.id}?v=${new Date(card.updatedAt || card.createdAt).getTime()}`,
+    image: buildPrayerOgImagePath(card),
     imageWidth: 1200,
     imageHeight: 630,
     type: "article",
@@ -115,14 +115,10 @@ export default async function PrayerDetailPage({ params, locale: localeProp = "z
       })
     : updatedDisplay;
 
-  const detailImage = card.image || "/img/categories/popular.jpg";
-  const galleryImages = parseCardMeta(card.meta)
-    .gallery.filter((url) => typeof url === "string" && url.startsWith("/uploads/"))
-    .slice(0, 3);
+  const hasGeneratedCover = !card.image || isDefaultThumbnailUrl(card.image);
+  const detailImage = hasGeneratedCover ? buildPrayerOgImagePath(card) : card.image;
   const plainDescription = sanitizeHtmlToPlainText(card.description || "");
-  const descriptionHtml = sanitizeHtmlForDisplay(
-    card.description || `<p>${text.emptyDescription}</p>`
-  );
+  const descriptionHtml = formatPrayerDescription(card.description);
 
   const normalizedVoiceHref = resolveServerAudioUrl(card.voiceHref);
   const initialTrack = normalizedVoiceHref
@@ -178,7 +174,7 @@ export default async function PrayerDetailPage({ params, locale: localeProp = "z
 
         <div className="pdv2-shell">
           <article className="pdv2-hero-card">
-            <div className="pdv2-hero-image-wrap">
+            <div className={`pdv2-hero-image-wrap${hasGeneratedCover ? " pdv2-hero-image-wrap--generated" : ""}`}>
               <Link
                 href={localizePath("/prayfor", locale)}
                 prefetch={false}
@@ -196,7 +192,7 @@ export default async function PrayerDetailPage({ params, locale: localeProp = "z
                   />
                 </svg>
               </Link>
-              <img src={detailImage} alt={card.title} loading="eager" />
+              <img src={detailImage} alt={hasGeneratedCover ? "" : card.title} loading="eager" />
               <DetailPrayerHeroPlayButton prayerId={card.id} locale={locale} />
             </div>
 
@@ -234,10 +230,16 @@ export default async function PrayerDetailPage({ params, locale: localeProp = "z
           </Suspense>
 
           <article className="pdv2-content-card">
-            <div
-              className="pdv2-content-body"
-              dangerouslySetInnerHTML={{ __html: descriptionHtml }}
-            />
+            {descriptionHtml ? (
+              <div
+                className="pdv2-content-body"
+                dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+              />
+            ) : (
+              <div className="pdv2-content-body">
+                <p>{text.emptyDescription}</p>
+              </div>
+            )}
           </article>
 
           <div className="pdv2-engagement-actions">
@@ -252,22 +254,6 @@ export default async function PrayerDetailPage({ params, locale: localeProp = "z
               coverImage={detailImage}
             />
           </div>
-
-          {galleryImages.length ? (
-            <section className="pdv2-gallery-card" aria-labelledby="prayer-gallery-title">
-              <div className="pdv2-gallery-card__head">
-                <h2 id="prayer-gallery-title">代禱相簿</h2>
-                <span>{galleryImages.length} 張圖片</span>
-              </div>
-              <div className="pdv2-gallery-card__grid">
-                {galleryImages.map((url, index) => (
-                  <figure key={url} className="pdv2-gallery-card__item">
-                    <img src={url} alt={`${card.title} 相簿圖片 ${index + 1}`} loading="lazy" />
-                  </figure>
-                ))}
-              </div>
-            </section>
-          ) : null}
 
           <section className="pdv2-comments-card" id="responses-panel">
             <Comments

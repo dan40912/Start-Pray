@@ -23,6 +23,11 @@ export function absoluteUrl(path = "/") {
   }
 }
 
+export function buildPrayerOgImagePath(card) {
+  const version = new Date(card.updatedAt || card.createdAt).getTime();
+  return `/api/prayer-og/${card.id}?v=${version}`;
+}
+
 export function plainText(value = "", maxLength = 160) {
   const text = String(value)
     .replace(/<[^>]*>/g, " ")

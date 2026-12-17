@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 
 import CardVoiceRecorder from "@/components/prayer-recorder/CardVoiceRecorder";
+import PrayerCoverUpload from "@/components/PrayerCoverUpload";
 import PrayerLocationField from "@/components/PrayerLocationField";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { MAX_CARD_DESCRIPTION_LENGTH } from "@/lib/card-limits";
-import { buildCardMetaArray, parseCardMeta } from "@/lib/card-meta";
+import { parseCardMeta } from "@/lib/card-meta";
+import { findCountryFocus } from "@/lib/countryFocus";
 
 const APPROXIMATE_LOCATION_LABEL = "\u5927\u81f4\u4f4d\u7f6e";
 const TAIPEI_LOCATION = {
@@ -33,17 +35,10 @@ const EMPTY_FORM = {
   ...TAIPEI_LOCATION,
   isPrivate: false,
 };
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const MAX_GALLERY_IMAGES = 3;
-const UPLOADS_PREFIX = "/uploads/";
-
-function isInternalUploadUrl(value) {
-  return typeof value === "string" && value.startsWith(UPLOADS_PREFIX);
-}
-
 function mapCardToForm(card) {
   if (!card) return EMPTY_FORM;
   const { info } = parseCardMeta(card.meta);
+  const country = findCountryFocus(card.locationCountry);
   return {
     title: card.title ?? "",
     description: card.description ?? "",
@@ -55,9 +50,9 @@ function mapCardToForm(card) {
     detailsHref: card.detailsHref ?? "",
     voiceHref: card.voiceHref ?? "",
     categoryId: card.category?.id ? String(card.category.id) : "",
-    locationKey: "",
-    locationCity: APPROXIMATE_LOCATION_LABEL,
-    locationCountry: "",
+    locationKey: country?.key || "",
+    locationCity: country?.city || APPROXIMATE_LOCATION_LABEL,
+    locationCountry: country?.country || "",
     locationLat: card.locationLat != null ? String(card.locationLat) : TAIPEI_LOCATION.locationLat,
     locationLng: card.locationLng != null ? String(card.locationLng) : TAIPEI_LOCATION.locationLng,
     isPrivate: Boolean(card.isPrivate),
@@ -76,7 +71,6 @@ export default function CustomerPortalEditCardPage() {
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [galleryImages, setGalleryImages] = useState([]);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isUploadingVoice, setIsUploadingVoice] = useState(false);
 
@@ -97,11 +91,6 @@ export default function CustomerPortalEditCardPage() {
         .filter(Boolean),
     [form.meta]
   );
-  const galleryUrls = useMemo(
-    () => galleryImages.map((item) => item.url).filter(Boolean),
-    [galleryImages]
-  );
-
   useEffect(() => {
     let active = true;
 
@@ -133,18 +122,9 @@ export default function CustomerPortalEditCardPage() {
 
         if (!active) return;
 
-        const parsedMeta = parseCardMeta(cardData.meta);
-        const preparedGallery = parsedMeta.gallery
-          .filter(isInternalUploadUrl)
-          .slice(0, MAX_GALLERY_IMAGES)
-          .map((url, index) => ({
-            url,
-            name: url.split("?")[0].split("/").pop() || `image-${index + 1}`,
-          }));
         setCard(cardData);
         setCategories(categoryData);
         setForm(mapCardToForm(cardData));
-        setGalleryImages(preparedGallery);
       } catch (error) {
         if (active) {
           setStatus({ type: "error", message: error.message || "載入資料時發生錯誤" });
@@ -172,93 +152,9 @@ export default function CustomerPortalEditCardPage() {
     setForm((prev) => ({ ...prev, ...nextLocation }));
   };
 
-  const handleGalleryUpload = async (event) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
-    if (!files.length) return;
-
-    const availableSlots = MAX_GALLERY_IMAGES - galleryImages.length;
-    if (availableSlots <= 0) {
-      setStatus({ type: "error", message: `最多只能上傳 ${MAX_GALLERY_IMAGES} 張圖片` });
-      return;
-    }
-
-    const imageFiles = files
-      .filter((file) => file.type.startsWith("image/"))
-      .slice(0, availableSlots);
-    if (!imageFiles.length) {
-      setStatus({ type: "error", message: "請選擇圖片檔案" });
-      return;
-    }
-
-    setIsUploadingImage(true);
-    setStatus({ type: "info", message: "圖片上傳中，請稍候..." });
-    const nextImages = [...galleryImages];
-    let successCount = 0;
-    let lastError = "";
-
-    for (const file of imageFiles) {
-      if (file.size > MAX_UPLOAD_BYTES) {
-        lastError = `圖片「${file.name}」大小需小於 10MB`;
-        continue;
-      }
-
-      const formData = new FormData();
-      formData.append("file", file);
-
-      try {
-        const response = await fetch("/api/upload-image", { method: "POST", body: formData });
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({ message: "圖片上傳失敗" }));
-          throw new Error(error.message || "圖片上傳失敗");
-        }
-        const result = await response.json();
-        if (!isInternalUploadUrl(result.url)) {
-          throw new Error("上傳圖片來源不合法，請重新上傳");
-        }
-        nextImages.push({ url: result.url, name: file.name });
-        successCount += 1;
-      } catch (error) {
-        console.error("圖片上傳失敗:", error);
-        lastError = error.message || "圖片上傳失敗";
-      }
-    }
-
-    setGalleryImages(nextImages);
-    setIsUploadingImage(false);
-
-    if (!form.image.trim() && nextImages.length) {
-      setForm((prev) => ({ ...prev, image: nextImages[nextImages.length - 1].url }));
-    }
-
-    if (successCount > 0) {
-      setStatus({ type: "success", message: `已新增 ${successCount} 張圖片` });
-    } else if (lastError) {
-      setStatus({ type: "error", message: lastError });
-    } else {
-      setStatus(null);
-    }
-  };
-
-  const selectGalleryImage = (url) => {
-    setForm((prev) => ({ ...prev, image: url }));
-    setStatus(null);
-  };
-
-  const removeGalleryImage = (url) => {
-    setGalleryImages((prev) => {
-      const next = prev.filter((item) => item.url !== url);
-      setForm((prevForm) => {
-        if (prevForm.image !== url) return prevForm;
-        return { ...prevForm, image: next[0]?.url ?? "" };
-      });
-      return next;
-    });
-  };
-
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!cardId) return;
+    if (!cardId || saving || isUploadingImage || isUploadingVoice) return;
 
     if (!form.categoryId) {
       setStatus({ type: "error", message: "請選擇分類" });
@@ -275,7 +171,7 @@ export default function CustomerPortalEditCardPage() {
       alt: form.alt,
       slug: form.slug,
       tags: tagsPreview,
-      meta: buildCardMetaArray(metaPreview, galleryUrls.filter(isInternalUploadUrl)),
+      meta: metaPreview,
       detailsHref: form.detailsHref,
       voiceHref: form.voiceHref,
       locationKey: form.locationKey,
@@ -300,17 +196,8 @@ export default function CustomerPortalEditCardPage() {
       }
 
       const updated = await response.json();
-      const parsedUpdatedMeta = parseCardMeta(updated.meta);
-      const preparedGallery = parsedUpdatedMeta.gallery
-        .filter(isInternalUploadUrl)
-        .slice(0, MAX_GALLERY_IMAGES)
-        .map((url, index) => ({
-          url,
-          name: url.split("?")[0].split("/").pop() || `image-${index + 1}`,
-        }));
       setCard(updated);
       setForm(mapCardToForm(updated));
-      setGalleryImages(preparedGallery);
       setStatus({
         type: "success",
         message: "已儲存變更。",
@@ -384,53 +271,13 @@ export default function CustomerPortalEditCardPage() {
                 </label>
               </div>
 
-              <div className="cp-edit-gallery">
-                <label className="cp-edit-gallery__upload">
-                  <span>相簿圖片（最多 {MAX_GALLERY_IMAGES} 張）</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={handleGalleryUpload}
-                    disabled={saving || isUploadingImage || galleryImages.length >= MAX_GALLERY_IMAGES}
-                  />
-                  <small>
-                    支援 JPG、PNG、WEBP，每張上限 10MB。選取圖片可設為封面，移除封面時會自動改用下一張。
-                  </small>
-                </label>
-
-                {galleryImages.length ? (
-                  <div className="cp-edit-gallery__grid" aria-label="已上傳相簿圖片">
-                    {galleryImages.map(({ url, name }) => {
-                      const isActive = form.image === url;
-                      return (
-                        <figure
-                          key={url}
-                          className={`cp-edit-gallery__item${isActive ? " is-active" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className="cp-edit-gallery__select"
-                            onClick={() => selectGalleryImage(url)}
-                            aria-pressed={isActive}
-                          >
-                            <img src={url} alt={name} />
-                            {isActive ? <span>目前封面</span> : null}
-                          </button>
-                          <figcaption>
-                            <span title={name}>{name}</span>
-                            <button type="button" onClick={() => removeGalleryImage(url)}>
-                              移除
-                            </button>
-                          </figcaption>
-                        </figure>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="cp-edit-gallery__empty">尚未上傳相簿圖片。</p>
-                )}
-              </div>
+              <PrayerCoverUpload
+                image={form.image}
+                onChange={(image) => setForm((prev) => ({ ...prev, image }))}
+                onStatus={setStatus}
+                onUploadingChange={setIsUploadingImage}
+                disabled={saving || isUploadingImage}
+              />
 
               {/* 地圖很重，等使用者想改位置時才載入。 */}
               {showLocationPicker ? (
@@ -505,7 +352,7 @@ export default function CustomerPortalEditCardPage() {
                 >
                   取消
                 </button>
-                <button type="submit" className="cp-button" disabled={saving || isUploadingVoice}>
+                <button type="submit" className="cp-button" disabled={saving || isUploadingVoice || isUploadingImage}>
                   {saving ? "儲存中…" : "儲存變更"}
                 </button>
               </div>
@@ -554,136 +401,10 @@ export default function CustomerPortalEditCardPage() {
         }
 
         .cp-private-toggle small {
-          color: #475569;
+          color: var(--text-2);
           line-height: 1.55;
         }
 
-        .cp-edit-gallery {
-          display: grid;
-          gap: 0.85rem;
-          border: 1px solid rgba(148, 163, 184, 0.28);
-          border-radius: 14px;
-          background: var(--surface-3);
-          padding: 0.95rem;
-        }
-
-        .cp-edit-gallery__upload {
-          display: grid;
-          gap: 0.45rem;
-        }
-
-        .cp-edit-gallery__upload span {
-          color: var(--text-1);
-          font-weight: 700;
-        }
-
-        .cp-edit-gallery__upload input[type="file"] {
-          width: 100%;
-          color: var(--text-1);
-        }
-
-        .cp-edit-gallery__upload input[type="file"]:disabled {
-          color: #94a3b8;
-          cursor: not-allowed;
-        }
-
-        .cp-edit-gallery__upload small,
-        .cp-edit-gallery__empty {
-          margin: 0;
-          color: #cbd5e1;
-          line-height: 1.55;
-        }
-
-        .cp-edit-gallery__grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-          gap: 0.75rem;
-        }
-
-        .cp-edit-gallery__item {
-          display: grid;
-          gap: 0;
-          margin: 0;
-          overflow: hidden;
-          border: 1px solid rgba(148, 163, 184, 0.38);
-          border-radius: 12px;
-          background: #ffffff;
-        }
-
-        .cp-edit-gallery__item.is-active {
-          border-color: #38bdf8;
-          box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
-        }
-
-        .cp-edit-gallery__select {
-          position: relative;
-          display: block;
-          width: 100%;
-          aspect-ratio: 4 / 3;
-          border: 0;
-          padding: 0;
-          background: #0f172a;
-          cursor: pointer;
-          overflow: hidden;
-        }
-
-        .cp-edit-gallery__select img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          display: block;
-        }
-
-        .cp-edit-gallery__select span {
-          position: absolute;
-          left: 0.45rem;
-          bottom: 0.45rem;
-          border-radius: 999px;
-          background: var(--surface-2);
-          color: var(--text-1);
-          padding: 0.24rem 0.55rem;
-          font-size: 0.75rem;
-          font-weight: 800;
-        }
-
-        .cp-edit-gallery__item figcaption {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) auto;
-          align-items: center;
-          gap: 0.5rem;
-          padding: 0.55rem 0.65rem;
-          color: #111827;
-          font-size: 0.82rem;
-        }
-
-        .cp-edit-gallery__item figcaption span {
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
-        }
-
-        .cp-edit-gallery__item figcaption button {
-          border: 0;
-          background: transparent;
-          color: #b91c1c;
-          cursor: pointer;
-          font-weight: 800;
-        }
-
-        @media (max-width: 480px) {
-          .cp-edit-gallery__grid {
-            grid-auto-flow: column;
-            grid-auto-columns: minmax(160px, 1fr);
-            grid-template-columns: none;
-            overflow-x: auto;
-            padding-bottom: 0.35rem;
-            scroll-snap-type: x proximity;
-          }
-
-          .cp-edit-gallery__item {
-            scroll-snap-align: start;
-          }
-        }
       `}</style>
     </>
   );

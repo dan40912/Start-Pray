@@ -51,22 +51,16 @@ export function parseCardMeta(meta) {
   return { info, gallery };
 }
 
-export function buildCardMetaArray(info = [], gallery = []) {
-  const normalizedInfo = (Array.isArray(info) ? info : [])
-    .map((item) => normalizeString(item))
-    .filter(Boolean);
+export function isInternalUploadUrl(value) {
+  return typeof value === "string" && value.startsWith("/uploads/");
+}
 
-  const normalizedGallery = (Array.isArray(gallery) ? gallery : [])
-    .map((item) => normalizeString(item))
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((url) => `${GALLERY_PREFIX}${url}`);
+export function resolveSingleCardImage(card) {
+  return parseCardMeta(card.meta).gallery.find((url) => isInternalUploadUrl(url) && url.length <= 191) || card.image;
+}
 
-  if (!normalizedInfo.length && !normalizedGallery.length) {
-    return [];
-  }
-
-  return [...normalizedInfo, ...normalizedGallery];
+export function withoutCardGallery(card) {
+  return { ...card, image: resolveSingleCardImage(card), meta: parseCardMeta(card.meta).info };
 }
 
 export { GALLERY_PREFIX };

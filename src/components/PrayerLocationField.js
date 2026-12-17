@@ -1,36 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  HOT_COUNTRY_OPTIONS,
-  countryToLocationPayload,
-  findCountryFocus,
-  getCountrySuggestions,
-} from "@/lib/countryFocus";
-import { GlobalPrayerRoomEmbed } from "@/components/GlobalPrayerRoom";
+import PrayerCountryPicker from "@/components/PrayerCountryPicker";
+import { countryToLocationPayload, findCountryFocus, TAIPEI_LOCATION } from "@/lib/countryFocus";
 
 const TEXT = {
   approximateLocation: "\u5927\u81f4\u4f4d\u7f6e",
   chooseApproximateLocation: "\u9078\u53d6\u5927\u81f4\u4f4d\u7f6e",
-  dragHint:
-    "\u9ede\u4e00\u4e0b\u5730\u7403\u6216\u62d6\u66f3\u5149\u9ede\u8abf\u6574\u4f4d\u7f6e\u3002\u9001\u51fa\u6642\u6703\u4fdd\u5b58\u5149\u9ede\u6240\u5728\u7684\u4f4d\u7f6e\u3002",
-  resetTaipei: "\u56de\u5230\u53f0\u5317",
+  dragHint: "先選國家或地區，也可以用下方地圖調整大致位置。",
   dragMapAria: "\u62d6\u66f3\u5730\u5716\u8abf\u6574\u5927\u81f4\u4f4d\u7f6e",
   zoomControls: "\u5730\u5716\u7e2e\u653e\u63a7\u5236",
-  currentPosition: "\u76ee\u524d\u4fdd\u5b58\u4f4d\u7f6e\uff1a",
-  searchCountry: "搜尋國家或地區",
-  searchPlaceholder: "輸入國家，例如：約旦、Jordan、France",
-  searchAction: "前往",
-  searchNotFound: "暫時找不到相符國家。請確認拼字，或改用英文國名試試。",
-  selectedPrefix: "已選擇：",
-  approximatePrefix: "目前大致位置：",
 };
 
 const APPROXIMATE_LOCATION_LABEL = TEXT.approximateLocation;
-// Stable empty list: the globe rebuilds whenever its clusters change, and the picker marker
-// is driven by pickerLocation instead.
-const NO_PRAYERS = [];
-const TAIPEI_POINT = { lat: 25.033, lng: 121.5654 };
+const TAIPEI_POINT = { lat: Number(TAIPEI_LOCATION.locationLat), lng: Number(TAIPEI_LOCATION.locationLng) };
 const DEFAULT_ZOOM = 5;
 const MIN_ZOOM = 3;
 const MAX_ZOOM = 16;
@@ -116,11 +99,7 @@ function buildMapTiles(point, zoom) {
   return { center, tiles };
 }
 
-function toLocationPayload(point, country = null) {
-  if (country) {
-    return countryToLocationPayload(country);
-  }
-
+function toLocationPayload(point) {
   return {
     locationKey: "",
     locationCity: APPROXIMATE_LOCATION_LABEL,
@@ -132,39 +111,27 @@ function toLocationPayload(point, country = null) {
 
 export default function PrayerLocationField({ disabled = false, onChange, value }) {
   const initialPoint = normalizePoint({
-    lat: value?.locationLat || TAIPEI_POINT.lat,
-    lng: value?.locationLng || TAIPEI_POINT.lng,
+    lat: value?.locationLat ?? TAIPEI_POINT.lat,
+    lng: value?.locationLng ?? TAIPEI_POINT.lng,
   });
-  const initialCountry = findCountryFocus(value?.locationCountry || value?.locationCity || "");
   const [point, setPoint] = useState(initialPoint);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [countryQuery, setCountryQuery] = useState("");
-  const [searchMessage, setSearchMessage] = useState("");
-  const [selectedLocationLabel, setSelectedLocationLabel] = useState(
-    initialCountry?.localLabel || value?.locationCountry || value?.locationCity || ""
-  );
+  const [showPrecisionMap, setShowPrecisionMap] = useState(false);
   const dragRef = useRef(null);
   const pendingPointRef = useRef(null);
   const frameRef = useRef(null);
-  const selectedCountryRef = useRef(initialCountry);
-  const onChangeRef = useRef(onChange);
-  const globeRef = useRef(null);
-  const pickedOnGlobeRef = useRef(false);
-
-  const mapView = useMemo(() => buildMapTiles(point, zoom), [point, zoom]);
-  const countrySuggestions = useMemo(
-    () => getCountrySuggestions(countryQuery, 8),
-    [countryQuery]
+  const mapView = useMemo(
+    () => showPrecisionMap ? buildMapTiles(point, zoom) : null,
+    [point, zoom, showPrecisionMap]
   );
-
+  const selectedCountry = useMemo(
+    () => findCountryFocus(value?.locationCountry),
+    [value?.locationCountry]
+  );
   useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-
-  useEffect(() => {
-    if (!value?.locationLat || !value?.locationLng) return;
+    if (value?.locationLat == null || value?.locationLng == null) return;
     const nextPoint = normalizePoint({ lat: value.locationLat, lng: value.locationLng });
     setPoint((current) => {
       if (
@@ -177,16 +144,6 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
     });
   }, [value?.locationLat, value?.locationLng]);
 
-  useEffect(() => {
-    onChangeRef.current(toLocationPayload(point, selectedCountryRef.current));
-    // A point picked on the globe is already where the user is looking; don't yank the camera.
-    if (pickedOnGlobeRef.current) {
-      pickedOnGlobeRef.current = false;
-      return;
-    }
-    globeRef.current?.focusLocation?.({ lat: point.lat, lng: point.lng, globeHeight: 2200000 });
-  }, [point]);
-
   useEffect(
     () => () => {
       if (frameRef.current) window.cancelAnimationFrame(frameRef.current);
@@ -195,44 +152,15 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
   );
 
   const updatePoint = (nextPoint) => {
-    selectedCountryRef.current = null;
-    setSelectedLocationLabel("");
-    setPoint(normalizePoint(nextPoint));
+    const normalizedPoint = normalizePoint(nextPoint);
+    setPoint(normalizedPoint);
+    onChange(toLocationPayload(normalizedPoint));
   };
 
-  const resetToTaipei = () => {
-    setZoom(DEFAULT_ZOOM);
-    updatePoint(TAIPEI_POINT);
-  };
-
-  const focusCountry = (country) => {
-    if (!country) return;
-    setCountryQuery(country.label);
-    setSelectedLocationLabel(country.localLabel || country.label);
-    setSearchMessage(`${TEXT.selectedPrefix}${country.localLabel || country.label}`);
-    selectedCountryRef.current = country;
+  const handleCountryChange = (country) => {
     setZoom(clamp(country.mapZoom || DEFAULT_ZOOM, MIN_ZOOM, MAX_ZOOM));
     setPoint(normalizePoint({ lat: country.lat, lng: country.lng }));
-    const payload = countryToLocationPayload(country);
-    if (payload) onChangeRef.current(payload);
-  };
-
-  const handleCountrySearch = () => {
-    if (disabled) return;
-    const country = findCountryFocus(countryQuery);
-    if (!country) {
-      selectedCountryRef.current = null;
-      setSelectedLocationLabel("");
-      setSearchMessage(TEXT.searchNotFound);
-      return;
-    }
-    focusCountry(country);
-  };
-
-  const handleCountrySearchKeyDown = (event) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    handleCountrySearch();
+    onChange(countryToLocationPayload(country));
   };
 
   const changeZoom = (direction) => {
@@ -247,8 +175,7 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
     event.currentTarget.setPointerCapture(event.pointerId);
     setIsDragging(true);
     setDragOffset({ x: 0, y: 0 });
-    pendingPointRef.current = point;
-    selectedCountryRef.current = null;
+    pendingPointRef.current = null;
     dragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -290,7 +217,7 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
       frameRef.current = null;
     }
     if (pendingPointRef.current) {
-      setPoint(normalizePoint(pendingPointRef.current));
+      updatePoint(pendingPointRef.current);
     }
     pendingPointRef.current = null;
     setIsDragging(false);
@@ -311,145 +238,76 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
           <strong>{TEXT.approximateLocation}</strong>
           <p>{TEXT.dragHint}</p>
         </div>
-        <button type="button" onClick={resetToTaipei} disabled={disabled}>
-          {TEXT.resetTaipei}
-        </button>
       </div>
 
-      <div className="prayer-location__search" role="search">
-        <label htmlFor="prayer-location-country">搜尋國家或地區</label>
-        <div>
-          <input
-            id="prayer-location-country"
-            list="prayer-location-country-options"
-            value={countryQuery}
-            onChange={(event) => {
-              setCountryQuery(event.target.value);
-              setSearchMessage("");
-            }}
-            placeholder={TEXT.searchPlaceholder}
+      <PrayerCountryPicker country={selectedCountry} onSelect={handleCountryChange} disabled={disabled} />
+
+      <details
+        className="prayer-location__precision-map"
+        onToggle={(event) => setShowPrecisionMap(event.currentTarget.open)}
+      >
+        <summary>在地圖上調整大致位置</summary>
+        {mapView ? (
+          <div className="prayer-location__map-wrap">
+          <button
+            type="button"
+            className={`prayer-location__map${isDragging ? " is-dragging" : ""}`}
             disabled={disabled}
-            autoComplete="off"
-            onKeyDown={handleCountrySearchKeyDown}
-          />
-          <datalist id="prayer-location-country-options">
-            {countrySuggestions.map((country) => (
-              <option
-                key={country.key}
-                value={country.label}
-                label={country.localLabel ? `${country.localLabel} / ${country.label}` : country.label}
-              />
-            ))}
-          </datalist>
-          <button type="button" onClick={handleCountrySearch} disabled={disabled}>
-            前往
-          </button>
-        </div>
-        {searchMessage ? <p role="status">{searchMessage}</p> : null}
-      </div>
-
-      <div className="prayer-location__hot-countries" aria-label="快速選擇國家">
-        {HOT_COUNTRY_OPTIONS.map((country) => (
-          <button
-            key={country.key}
-            type="button"
-            onClick={() => focusCountry(country)}
-            disabled={disabled}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={stopDragging}
+            onPointerCancel={stopDragging}
+            onLostPointerCapture={stopDragging}
+            onWheel={handleWheel}
+            aria-label={TEXT.dragMapAria}
           >
-            {country.localLabel || country.label}
+            <span
+              className="prayer-location__tiles"
+              aria-hidden="true"
+              style={{
+                transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
+              }}
+            >
+              {mapView.tiles.map((tile) => (
+                <img
+                  key={tile.key}
+                  src={tile.src}
+                  alt=""
+                  draggable={false}
+                  style={{
+                    left: `${tile.left}%`,
+                    top: `${tile.top}%`,
+                    width: `${tile.width}%`,
+                    height: `${tile.height}%`,
+                  }}
+                />
+              ))}
+            </span>
+            <span className="prayer-location__pin" aria-hidden="true" />
+            <span className="prayer-location__attribution" aria-hidden="true">
+              OpenStreetMap
+            </span>
           </button>
-        ))}
-      </div>
 
-      <div className="prayer-location__globe-wrap">
-        <GlobalPrayerRoomEmbed
-          prayers={NO_PRAYERS}
-          title="選擇全球大致位置"
-          isHero
-          fullscreen
-          heroMap
-          externalGlobeRef={globeRef}
-          pickerLocation={point}
-          onPickLocation={(nextPoint) => {
-            if (disabled) return;
-            pickedOnGlobeRef.current = true;
-            updatePoint(nextPoint);
-          }}
-        />
-        <div className="prayer-location__globe-zoom" aria-label={TEXT.zoomControls}>
-          <button type="button" onClick={() => globeRef.current?.zoomIn?.()} disabled={disabled}>+</button>
-          <button type="button" onClick={() => globeRef.current?.zoomOut?.()} disabled={disabled}>−</button>
-        </div>
-        <p>點一下地球或拖曳光點即可選擇大致位置，拖曳其他地方可旋轉地球。</p>
-      </div>
-
-      <details className="prayer-location__precision-map">
-        <summary>使用平面地圖精細調整</summary>
-        <div className="prayer-location__map-wrap">
-        <button
-          type="button"
-          className={`prayer-location__map${isDragging ? " is-dragging" : ""}`}
-          disabled={disabled}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={stopDragging}
-          onPointerCancel={stopDragging}
-          onLostPointerCapture={stopDragging}
-          onWheel={handleWheel}
-          aria-label={TEXT.dragMapAria}
-        >
-          <span
-            className="prayer-location__tiles"
-            aria-hidden="true"
-            style={{
-              transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
-            }}
-          >
-            {mapView.tiles.map((tile) => (
-              <img
-                key={tile.key}
-                src={tile.src}
-                alt=""
-                draggable={false}
-                style={{
-                  left: `${tile.left}%`,
-                  top: `${tile.top}%`,
-                  width: `${tile.width}%`,
-                  height: `${tile.height}%`,
-                }}
-              />
-            ))}
-          </span>
-          <span className="prayer-location__pin" aria-hidden="true" />
-          <span className="prayer-location__attribution" aria-hidden="true">
-            OpenStreetMap
-          </span>
-        </button>
-
-        <div className="prayer-location__zoom" aria-label={TEXT.zoomControls}>
-          <button
-            type="button"
-            onClick={() => changeZoom(1)}
-            disabled={disabled || zoom >= MAX_ZOOM}
-          >
-            +
-          </button>
-          <button
-            type="button"
-            onClick={() => changeZoom(-1)}
-            disabled={disabled || zoom <= MIN_ZOOM}
-          >
-            -
-          </button>
-        </div>
-        </div>
+          <div className="prayer-location__zoom" aria-label={TEXT.zoomControls}>
+            <button
+              type="button"
+              onClick={() => changeZoom(1)}
+              disabled={disabled || zoom >= MAX_ZOOM}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={() => changeZoom(-1)}
+              disabled={disabled || zoom <= MIN_ZOOM}
+            >
+              -
+            </button>
+          </div>
+          </div>
+        ) : null}
       </details>
-
-      <p className="prayer-location__helper">
-        {selectedLocationLabel
-          ? `${TEXT.selectedPrefix}${selectedLocationLabel}`
-          : `${TEXT.approximatePrefix}${roundCoordinate(point.lat)}, ${roundCoordinate(point.lng)}`}
-      </p>
 
       <style jsx>{`
         .prayer-location {
@@ -474,17 +332,13 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
           font-size: 1rem;
         }
 
-        .prayer-location__header p,
-        .prayer-location__helper {
+        .prayer-location__header p {
           margin: 0.2rem 0 0;
           color: var(--text-2);
           font-size: 0.88rem;
           line-height: 1.5;
         }
 
-        .prayer-location__header button,
-        .prayer-location__search button,
-        .prayer-location__hot-countries button,
         .prayer-location__zoom button {
           min-height: 40px;
           border-radius: 11px;
@@ -497,131 +351,8 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
           padding: 0 0.85rem;
         }
 
-        .prayer-location__search {
-          display: grid;
-          gap: 0.45rem;
-          border: 1px solid rgba(125, 211, 252, 0.14);
-          border-radius: 14px;
-          background: var(--surface-3);
-          padding: 0.7rem;
-        }
-
-        .prayer-location__search label {
-          color: var(--text-2);
-          font-size: 0.78rem;
-          font-weight: 900;
-          text-transform: uppercase;
-        }
-
-        .prayer-location__search div {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) auto;
-          gap: 0.5rem;
-        }
-
-        .prayer-location__search input {
-          min-width: 0;
-          min-height: 40px;
-          border: 1px solid rgba(148, 163, 184, 0.3);
-          border-radius: 11px;
-          background: var(--surface-2);
-          color: var(--text-1);
-          font: inherit;
-          padding: 0 0.8rem;
-        }
-
-        .prayer-location__search input:disabled {
-          cursor: not-allowed;
-          opacity: 0.58;
-        }
-
-        .prayer-location__search p {
-          margin: 0;
-          color: var(--text-2);
-          font-size: 0.82rem;
-          font-weight: 700;
-          line-height: 1.55;
-        }
-
-        .prayer-location__hot-countries {
-          display: flex;
-          flex-wrap: nowrap;
-          gap: 0.45rem;
-          overflow-x: auto;
-          padding-bottom: 0.05rem;
-          scrollbar-width: none;
-        }
-
-        .prayer-location__hot-countries::-webkit-scrollbar {
-          display: none;
-        }
-
-        .prayer-location__hot-countries button {
-          flex: 0 0 auto;
-          min-width: 0;
-          min-height: 36px;
-          padding: 0 0.72rem;
-          font-size: 0.86rem;
-        }
-
         .prayer-location__map-wrap {
           position: relative;
-        }
-
-        .prayer-location__globe-wrap {
-          position: relative;
-          min-height: clamp(360px, 52vw, 520px);
-          overflow: hidden;
-          border: 1px solid rgba(56, 189, 248, 0.3);
-          border-radius: 18px;
-          background: #020817;
-        }
-
-        .prayer-location__globe-wrap :global(.global-room-embed--hero) {
-          position: absolute;
-          inset: 0;
-        }
-
-        .prayer-location__globe-wrap :global(.global-room__canvas) {
-          inset: 0 !important;
-          width: 100% !important;
-          height: 100% !important;
-          min-height: 100% !important;
-          border-radius: 0 !important;
-        }
-
-        .prayer-location__globe-wrap > p {
-          position: absolute;
-          z-index: 5;
-          left: 0.75rem;
-          bottom: 0.65rem;
-          margin: 0;
-          border-radius: 999px;
-          padding: 0.38rem 0.68rem;
-          color: var(--text-1);
-          background: var(--surface-2);
-          font-size: 0.78rem;
-          pointer-events: none;
-        }
-
-        .prayer-location__globe-zoom {
-          position: absolute;
-          z-index: 6;
-          top: 0.65rem;
-          right: 0.65rem;
-          display: grid;
-          gap: 0.35rem;
-        }
-
-        .prayer-location__globe-zoom button {
-          width: 42px;
-          min-height: 42px;
-          border: 1px solid rgba(186, 230, 253, 0.32);
-          border-radius: 50%;
-          color: var(--text-1);
-          background: var(--surface-2);
-          font-size: 1.15rem;
-          cursor: pointer;
         }
 
         .prayer-location__precision-map {
@@ -635,6 +366,8 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
         .prayer-location__precision-map summary {
           cursor: pointer;
           font-weight: 800;
+          min-height: 44px;
+          line-height: 44px;
         }
 
         .prayer-location__precision-map[open] summary {
@@ -732,10 +465,7 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
           font-size: 1.15rem;
         }
 
-        .prayer-location__zoom button:disabled,
-        .prayer-location__hot-countries button:disabled,
-        .prayer-location__search button:disabled,
-        .prayer-location__header button:disabled {
+        .prayer-location__zoom button:disabled {
           cursor: not-allowed;
           opacity: 0.55;
         }
@@ -755,22 +485,6 @@ export default function PrayerLocationField({ disabled = false, onChange, value 
         }
 
         @media (max-width: 520px) {
-          .prayer-location__header {
-            flex-direction: column;
-          }
-
-          .prayer-location__header button {
-            width: 100%;
-          }
-
-          .prayer-location__search div {
-            grid-template-columns: 1fr;
-          }
-
-          .prayer-location__hot-countries button {
-            flex: 0 0 auto;
-          }
-
           .prayer-location__map {
             aspect-ratio: 1.32;
           }

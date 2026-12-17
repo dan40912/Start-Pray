@@ -77,6 +77,18 @@ export function sanitizeHtmlForDisplay(html = "") {
   return sanitized || null;
 }
 
+export function formatPrayerDescription(description) {
+  const safeHtml = sanitizeHtmlForDisplay(description);
+  // The sanitizer escapes literal angle brackets, so "<" here marks legacy HTML.
+  if (!safeHtml || safeHtml.includes("<")) return safeHtml;
+
+  return safeHtml
+    .replace(/\r\n?/g, "\n")
+    .split(/\n(?:[^\S\n]*\n)+/)
+    .map((paragraph) => `<p>${paragraph.trim().replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
 export function sanitizeHtmlToPlainText(html = "") {
   if (typeof html !== "string") return "";
   const stripped = sanitizeHtml(html, {

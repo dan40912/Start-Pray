@@ -1,3 +1,5 @@
+import { withoutCardGallery } from "./card-meta.js";
+
 // Anonymous responders all share the site logo as their avatar. This used to be
 // a per-response generated "angel" figure (see /api/anonymous-prayer-avatar,
 // now a redirect to this same file) which read as unsettling rather than warm.
@@ -34,7 +36,7 @@ export function toPublicPrayerResponse(response) {
 export function toPublicPrayerCard(card) {
   if (!card) return card;
 
-  const publicCard = { ...card };
+  const publicCard = withoutCardGallery(card);
   delete publicCard.guestSessionHash;
   delete publicCard.ipHash;
   return publicCard;

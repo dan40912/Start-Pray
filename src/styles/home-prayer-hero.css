@@ -71,6 +71,10 @@
   text-wrap: balance;
 }
 
+.prayer-hero__inner h1:lang(en) {
+  font-family: Georgia, "Times New Roman", serif;
+}
+
 .prayer-hero__subhead {
   margin: 0;
   max-width: 40ch;

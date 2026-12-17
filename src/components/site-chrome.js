@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useAuthSession } from "@/hooks/useAuthSession";
 import { clearAuthSession } from "@/lib/auth-storage";
@@ -153,6 +153,9 @@ export function SiteHeader({ activePath, hideAuthActions = false, locale: locale
   const router = useRouter();
   const authUser = useAuthSession();
   const [menuOpen, setMenuOpen] = useState(false);
+  const navId = useId();
+  const headerRef = useRef(null);
+  const menuToggleRef = useRef(null);
 
   const current = activePath ?? pathname;
   const locale = normalizeLocale(localeProp || localeFromPathname(pathname));
@@ -185,7 +188,33 @@ export function SiteHeader({ activePath, hideAuthActions = false, locale: locale
 
   useEffect(() => {
     closeMenu();
-  }, [current, closeMenu]);
+  }, [current, pathname, closeMenu]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const mobileViewport = window.matchMedia("(max-width: 980px)");
+    const handleOutsidePress = (event) => {
+      if (!headerRef.current?.contains(event.target)) closeMenu();
+    };
+    const handleEscape = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      closeMenu();
+      if (headerRef.current?.contains(document.activeElement)) menuToggleRef.current?.focus();
+    };
+    const handleViewportChange = (event) => {
+      if (!event.matches) closeMenu();
+    };
+
+    document.addEventListener("pointerdown", handleOutsidePress);
+    document.addEventListener("keydown", handleEscape);
+    mobileViewport.addEventListener("change", handleViewportChange);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePress);
+      document.removeEventListener("keydown", handleEscape);
+      mobileViewport.removeEventListener("change", handleViewportChange);
+    };
+  }, [menuOpen, closeMenu]);
 
   const handleLogout = useCallback(async () => {
     closeMenu();
@@ -201,20 +230,29 @@ export function SiteHeader({ activePath, hideAuthActions = false, locale: locale
   }, [closeMenu, locale, router]);
 
   return (
-    <header className="site-header">
+    <header
+      className="site-header"
+      ref={headerRef}
+      onBlur={(event) => {
+        if (menuOpen && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          closeMenu();
+        }
+      }}
+    >
       <div className="container navbar">
-        <Link className="logo" href={localizePath("/", locale)} prefetch={false}>
+        <Link className="logo" href={localizePath("/", locale)} prefetch={false} onClick={closeMenu}>
           <img className="logo-img" src="/img/logo.png" alt="Start Pray logo" />
           Start Pray
         </Link>
 
         <button
           type="button"
-          className={`menu-toggle${menuOpen ? " is-open" : ""}`}
+          className="menu-toggle"
+          ref={menuToggleRef}
           onClick={() => setMenuOpen((prev) => !prev)}
-          aria-label={siteText.nav.menuToggle}
+          aria-label={menuOpen ? siteText.nav.closeMenu : siteText.nav.openMenu}
           aria-expanded={menuOpen}
-          aria-controls="site-primary-nav"
+          aria-controls={navId}
         >
           <span className="menu-toggle__icon" aria-hidden="true">
             <span />
@@ -223,7 +261,7 @@ export function SiteHeader({ activePath, hideAuthActions = false, locale: locale
           </span>
         </button>
 
-        <nav id="site-primary-nav" className={`nav-links ${menuOpen ? "open" : ""}`}>
+        <nav id={navId} className={`nav-links${menuOpen ? " open" : ""}`}>
           {navItems.map((item) => {
             const targetHref = resolveNavHref(item, isAuthenticated, locale);
             const isActive = isNavActive(current, item.href);
@@ -233,6 +271,7 @@ export function SiteHeader({ activePath, hideAuthActions = false, locale: locale
                 href={targetHref}
                 prefetch={false}
                 className={isActive ? "active" : undefined}
+                aria-current={isActive ? "location" : undefined}
                 onClick={closeMenu}
                 title={item.requiresAuth && !isAuthenticated ? siteText.nav.portalLoginHint : undefined}
               >

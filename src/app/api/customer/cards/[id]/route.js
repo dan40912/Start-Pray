@@ -1,19 +1,15 @@
 ﻿import { NextResponse } from "next/server";
 
 import { ensureActiveCustomer } from "@/lib/customer-access";
+import { isInternalUploadUrl, parseCardMeta, withoutCardGallery } from "@/lib/card-meta";
+import { trackDetachedCardPhotos } from "@/lib/card-cover-storage.mjs";
 import { MAX_CARD_DESCRIPTION_LENGTH as MAX_DESCRIPTION_LENGTH } from "@/lib/card-limits";
-import { isDefaultThumbnailUrl } from "@/lib/default-thumbnail";
+import { buildDefaultThumbnailUrl, isDefaultThumbnailUrl } from "@/lib/default-thumbnail";
 import prisma from "@/lib/prisma";
 import { sanitizePrayerLocationPayload } from "@/lib/prayerLocations";
 import { requireSessionUser } from "@/lib/server-session";
 
-const GALLERY_PREFIX = "gallery::";
-const UPLOADS_PREFIX = "/uploads/";
 const STATIC_IMAGE_PREFIX = "/img/";
-
-function isInternalUploadUrl(value) {
-  return typeof value === "string" && value.startsWith(UPLOADS_PREFIX);
-}
 
 function isSupportedInternalImageUrl(value) {
   if (!value) return true;
@@ -33,33 +29,6 @@ function normalizeTags(value) {
     return value
       .split(",")
       .map((tag) => tag.trim())
-      .filter(Boolean);
-  }
-
-  return [];
-}
-
-function normalizeMeta(value) {
-  const normalizeEntry = (entry) => {
-    const normalized = String(entry).trim();
-    if (!normalized) return "";
-    if (!normalized.startsWith(GALLERY_PREFIX)) return normalized;
-
-    const url = normalized.slice(GALLERY_PREFIX.length).trim();
-    if (!isInternalUploadUrl(url)) {
-      throw new Error("Gallery images must use uploaded files.");
-    }
-    return `${GALLERY_PREFIX}${url}`;
-  };
-
-  if (Array.isArray(value)) {
-    return value.map(normalizeEntry).filter(Boolean);
-  }
-
-  if (typeof value === "string") {
-    return value
-      .split("\n")
-      .map(normalizeEntry)
       .filter(Boolean);
   }
 
@@ -95,24 +64,28 @@ function sanitizeUpdatePayload(body) {
     throw new Error("Image must be uploaded from this site or use the default thumbnail.");
   }
 
+  const metaInput = typeof body.meta === "string" ? body.meta.split("\n") : body.meta;
+  const { info: meta, gallery } = parseCardMeta(metaInput);
+  if (gallery.length) throw new Error("Only one cover image is supported. Gallery images cannot be added.");
+
   return {
     title,
     description: description ?? "",
-    image: image ?? "",
+    image: image || buildDefaultThumbnailUrl(title),
     alt: alt ?? "",
     slug: slug ?? null,
     detailsHref: detailsHref ?? null,
     voiceHref: voiceHref ?? null,
     tags: normalizeTags(body.tags),
-    meta: normalizeMeta(body.meta),
+    meta,
     isPrivate,
     categoryId,
     ...sanitizePrayerLocationPayload(body),
   };
 }
 
-async function getOwnedCard(cardId, userId) {
-  const card = await prisma.homePrayerCard.findUnique({
+async function getOwnedCard(cardId, userId, database = prisma) {
+  const card = await database.homePrayerCard.findUnique({
     where: { id: cardId },
     include: {
       category: { select: { id: true, name: true, slug: true } },
@@ -154,7 +127,7 @@ export async function GET(request, { params }) {
     const { response, card } = await getOwnedCard(cardId, user.id);
     if (response) return response;
 
-    return NextResponse.json(card);
+    return NextResponse.json(withoutCardGallery(card));
   } catch (error) {
     if (error?.code === "UNAUTHENTICATED") {
       return NextResponse.json({ message: "Please sign in." }, { status: 401 });
@@ -211,7 +184,7 @@ export async function PATCH(request, { params }) {
       },
     });
 
-    return NextResponse.json(updated);
+    return NextResponse.json(withoutCardGallery(updated));
   } catch (error) {
     if (error?.code === "UNAUTHENTICATED") {
       return NextResponse.json({ message: "Please sign in." }, { status: 401 });
@@ -236,35 +209,38 @@ export async function PUT(request, { params }) {
     const body = await request.json().catch(() => null);
     const updates = sanitizeUpdatePayload(body);
 
-    const { response } = await getOwnedCard(cardId, user.id);
-    if (response) return response;
-
-    const updated = await prisma.homePrayerCard.update({
-      where: { id: cardId },
-      data: {
-        title: updates.title,
-        description: updates.description,
-        image: updates.image,
-        alt: updates.alt,
-        slug: updates.slug,
-        detailsHref: updates.detailsHref,
-        voiceHref: updates.voiceHref,
-        tags: updates.tags,
-        meta: updates.meta,
-        isPrivate: updates.isPrivate,
-        locationCity: updates.locationCity,
-        locationCountry: updates.locationCountry,
-        locationLat: updates.locationLat,
-        locationLng: updates.locationLng,
-        categoryId: updates.categoryId,
-      },
-      include: {
-        category: { select: { id: true, name: true, slug: true } },
-        _count: { select: { responses: true } },
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const { response, card } = await getOwnedCard(cardId, user.id, tx);
+      if (response) return response;
+      await trackDetachedCardPhotos(tx, card, updates.image);
+      return tx.homePrayerCard.update({
+        where: { id: cardId },
+        data: {
+          title: updates.title,
+          description: updates.description,
+          image: updates.image,
+          alt: updates.alt,
+          slug: updates.slug,
+          detailsHref: updates.detailsHref,
+          voiceHref: updates.voiceHref,
+          tags: updates.tags,
+          meta: updates.meta,
+          isPrivate: updates.isPrivate,
+          locationCity: updates.locationCity,
+          locationCountry: updates.locationCountry,
+          locationLat: updates.locationLat,
+          locationLng: updates.locationLng,
+          categoryId: updates.categoryId,
+        },
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          _count: { select: { responses: true } },
+        },
+      });
     });
 
-    return NextResponse.json(updated);
+    if (updated instanceof Response) return updated;
+    return NextResponse.json(withoutCardGallery(updated));
   } catch (error) {
     if (error?.code === "UNAUTHENTICATED") {
       return NextResponse.json({ message: "Please sign in." }, { status: 401 });

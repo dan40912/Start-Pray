@@ -73,7 +73,7 @@ model PrayerRequest {
 
 model PrayerResponse {
   id                String                   @id @default(cuid())
-  message           String
+  message           String                   @db.Text
   voiceUrl          String?
   tokensAwarded     Decimal                  @default(0) @db.Decimal(10, 2)
   isSettled         Boolean                  @default(false)
@@ -436,6 +436,18 @@ model MediaUpload {
 
   @@index([ownerId])
   @@map("media_upload")
+}
+
+model McpWrite {
+  ownerId      String
+  operation    String   @db.VarChar(24)
+  requestId    String   @db.Char(36)
+  payloadHash  String   @db.Char(64)
+  result       Json
+  createdAt    DateTime @default(now())
+
+  @@id([ownerId, operation, requestId])
+  @@map("mcp_write")
 }
 
 enum ThreadsShareStatus {

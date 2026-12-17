@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { logAdminAction, logSystemError } from "@/lib/logger";
 import { requireAdmin } from "@/lib/admin-route-auth";
+import { withoutCardGallery } from "@/lib/card-meta";
 import { toAdminPrayerCard } from "@/lib/admin-visibility";
 
 // 取得代禱列表，支援搜尋、狀態篩選與排序
@@ -75,7 +76,7 @@ export async function GET(request) {
       data: cards.map((card) => {
         const { responses, _count, ...rest } = card;
         return redactPrivateCardPreview({
-          ...toAdminPrayerCard(rest),
+          ...toAdminPrayerCard(withoutCardGallery(rest)),
           responseCount: _count?.responses ?? 0,
           lastRespondedAt: responses?.[0]?.createdAt ?? null,
         });

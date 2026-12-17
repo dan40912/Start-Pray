@@ -1,7 +1,7 @@
 import PrayerDetailPage, { dynamic } from "@/app/prayfor/[id]/page";
 import { readHomeCard } from "@/lib/homeCards";
 import { sanitizeHtmlToPlainText } from "@/lib/htmlSanitizer";
-import { buildPageMetadata } from "@/lib/seo";
+import { buildPageMetadata, buildPrayerOgImagePath } from "@/lib/seo";
 
 export { dynamic };
 
@@ -43,7 +43,7 @@ export async function generateMetadata({ params }) {
     title: card.title ? `${card.title} - Prayer detail` : "Prayer detail",
     description: buildDescription(card.description),
     path: `/en/prayfor/${card.id}`,
-    image: `/api/prayer-og/${card.id}?v=${new Date(card.updatedAt || card.createdAt).getTime()}`,
+    image: buildPrayerOgImagePath(card),
     imageWidth: 1200,
     imageHeight: 630,
     type: "article",

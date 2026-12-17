@@ -14,7 +14,8 @@ const en = {
       login: "Log in",
       signup: "Sign up",
       logout: "Log out",
-      menuToggle: "Toggle navigation menu",
+      openMenu: "Open navigation menu",
+      closeMenu: "Close navigation menu",
       anonymousHint: "No account needed to pray",
       portalLoginHint: "Log in to open the member center",
       greeting: "Hi",
@@ -42,7 +43,7 @@ const en = {
   },
   home: {
     prayerHero: {
-      headline: "Right now, someone is waiting for your prayer",
+      headline: "Let’s pray for these needs together.",
       prototypeNotice: "(Prototype) Full recording is coming soon.",
       uploaderLabel: "Shared by",
       uploaderAnonymous: "Anonymous",
@@ -224,27 +225,7 @@ const en = {
     entryLookTitle: "I want to see the blessings",
     entryLookCopy: "Enter the Global Prayer Room and see prayer lights from different cities.",
     entryLookCta: "See global lights",
-    proofEyebrow: "Prayers happening now",
-    proofTitle: "Every response leaves a blessing behind",
-    proofCopy:
-      "Start Pray gathers prayers, blessings, voice prayers, and approximate locations in a quiet place where people can watch over one another.",
-    proofPrimary: "Write my prayer",
-    proofSecondary: "Listen to prayer voices",
-    promiseTitle: "A quieter way to share a need",
-    promises: [
-      [
-        "Begin anonymously",
-        "You do not need an account first. You can write one prayer need with a softer first step.",
-      ],
-      [
-        "Private details stay private",
-        "A private prayer may show only an anonymous approximate light, not its title, description, image, or owner.",
-      ],
-      [
-        "Blessings stay close",
-        "Written and voice responses gather under the prayer card so the person can return to them later.",
-      ],
-    ],
+    statsLabel: "Start Pray community statistics",
     proofStats: {
       totalPrayerCards: ["Public prayers", "Prayers that can be seen and answered"],
       totalResponses: ["Blessing responses", "People leaving prayer, blessing, and encouragement"],
@@ -321,6 +302,10 @@ const en = {
     prayer: "Prayer",
     noDescription: "No description",
     loading: "Loading...",
+    paginationLabel: "Prayer card pages",
+    pageNumber: "Page {page}",
+    previousPage: "Previous",
+    nextPage: "Next",
     retry: "Refresh",
     viewCard: "View",
     categoryFallback: "Prayer",

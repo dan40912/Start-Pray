@@ -358,13 +358,6 @@ main.home-page {
   border-style: dashed;
 }
 @media (max-width: 768px) {
-  header .nav-links.open {
-    position: absolute;
-    left: 9rem;
-  }
-  header .menu-toggle {
-    margin-right: -3rem;
-  }
   header .brand {
     position: unset;
     padding-right: 10rem;
@@ -375,14 +368,6 @@ main.home-page {
   }
   main {
     padding: 0 0.5rem;
-  }
-  .menu-toggle {
-    position: fixed;
-    right: 4rem;
-  }
-  .navbar {
-    flex-direction: column;
-    gap: 1rem;
   }
   .nav-links {
     flex-wrap: wrap;
@@ -911,9 +896,6 @@ footer {
 }
 .auth-page {
   min-height: calc(100dvh - var(--header-h));
-  /* 這一層曾經自己畫一片深藍夜色，蓋在已經是 day 的 body 上：於是白色的表單卡
-     浮在深藍上，而使用者按下註冊之後又落到另一種深藍的會員中心。頁面自己不再
-     決定明暗，交給 surface。 */
   background: var(--surface-page);
 }
 .auth-page--login .auth-wrapper {
@@ -1000,7 +982,7 @@ footer {
   font-weight: 500;
 }
 .auth-card--login .auth-card__intro p {
-  color: #475569;
+  color: var(--text-2);
   font-size: 0.98rem;
   font-weight: 500;
   line-height: 1.7;
@@ -1019,7 +1001,7 @@ footer {
 .form-label {
   font-size: 0.94rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-1);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -1033,11 +1015,11 @@ textarea.form-control {
   width: 100%;
   padding: 0.8rem 1rem;
   border-radius: 0.85rem;
-  border: 1px solid #94a3b8;
-  background: #ffffff;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
   font-size: 0.95rem;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-1);
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
@@ -1045,39 +1027,39 @@ textarea.form-control {
 .form-control::placeholder,
 .form-select::placeholder,
 textarea.form-control::placeholder {
-  color: #64748b;
+  color: var(--text-3);
   font-weight: 600;
 }
 .form-control:focus,
 .form-select:focus,
 textarea.form-control:focus {
   outline: none;
-  border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .form-control.is-invalid,
 .form-select.is-invalid,
 textarea.form-control.is-invalid {
-  border-color: #dc2626;
+  border-color: var(--danger);
 }
 .form-control.is-invalid:focus,
 .form-select.is-invalid:focus,
 textarea.form-control.is-invalid:focus {
-  border-color: #dc2626;
-  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
 }
 .form-helper {
   font-size: 0.85rem;
   font-weight: 500;
-  color: #475569;
+  color: var(--text-2);
 }
 
 .form-helper--warning {
-  color: #b45309;
+  color: var(--accent-text);
 }
 
 .form-helper--error {
-  color: #b91c1c;
+  color: var(--danger);
   font-weight: 700;
 }
 
@@ -1106,13 +1088,13 @@ textarea.form-control.is-invalid:focus {
 }
 
 .auth-status--success {
-  color: #166534;
-  background: rgba(34, 197, 94, 0.15);
+  color: var(--success);
+  background: var(--success-soft);
 }
 
 .auth-status--error {
-  color: #991b1b;
-  background: rgba(248, 113, 113, 0.15);
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 .form-grid {
   display: grid;
@@ -1292,7 +1274,7 @@ textarea.form-control.is-invalid:focus {
 .form-section-title {
   font-size: 1.15rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-1);
   margin: 1.5rem 0 0.25rem;
 }
 .inline-field {
@@ -2988,8 +2970,8 @@ textarea.form-control.is-invalid:focus {
 .admin-form input:focus,
 .admin-form textarea:focus {
   outline: none;
-  border-color: #737df4;
-  box-shadow: 0 0 0 3px rgba(115, 125, 244, 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .admin-form input:disabled,
@@ -4010,9 +3992,7 @@ details.terms-card summary {
   gap: clamp(1.8rem, 4vw, 3rem);
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  background:
-    radial-gradient(circle at top left, rgba(95, 108, 245, 0.12), transparent 55%),
-    linear-gradient(180deg, #f5f7ff 0%, #ffffff 100%);
+  background: var(--surface-page);
 }
 
 .customer-create {
@@ -4037,24 +4017,24 @@ details.terms-card summary {
   text-transform: uppercase;
   letter-spacing: 0.14em;
   font-size: 0.82rem;
-  color: #5d64c0;
+  color: var(--accent-text);
   margin: 0 0 0.4rem;
 }
 
 .customer-create__header h1 {
   margin: 0 0 0.6rem;
   font-size: clamp(2rem, 3.6vw, 2.6rem);
-  color: #1f2555;
+  color: var(--text-1);
 }
 
 .customer-create__header p {
   margin: 0;
-  color: #535985;
+  color: var(--text-2);
   line-height: 1.6;
 }
 
 .customer-create__header a {
-  color: #6169e9;
+  color: var(--link);
   font-weight: 600;
 }
 
@@ -4064,19 +4044,19 @@ details.terms-card summary {
 }
 
 .customer-create__status--success {
-  color: #2f9a66;
+  color: var(--success);
 }
 
 .customer-create__status--error {
-  color: #d14d4d;
+  color: var(--danger);
 }
 
 .customer-create__form {
-  background: #fff;
-  border: 1px solid rgba(116, 124, 210, 0.12);
+  background: var(--surface-2);
+  border: 1px solid var(--line-1);
   border-radius: 24px;
   padding: clamp(1.8rem, 4vw, 2.4rem);
-  box-shadow: 0 28px 55px rgba(21, 30, 88, 0.12);
+  box-shadow: var(--elev-2);
   display: grid;
   gap: 1.6rem;
   width: 100%;
@@ -4102,16 +4082,16 @@ details.terms-card summary {
   font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #2a2f63;
+  color: var(--text-1);
 }
 
 .customer-create__row input,
 .customer-create__row textarea {
-  border: 1px solid #d4d7f2;
+  border: 1px solid var(--line-2);
   border-radius: 12px;
   padding: 0.65rem 0.85rem;
   font-size: 0.95rem;
-  background: #fff;
+  background: var(--surface-2);
   transition:
     border-color 0.2s ease,
     box-shadow 0.2s ease;
@@ -4121,8 +4101,8 @@ details.terms-card summary {
 .customer-create__row input:focus,
 .customer-create__row textarea:focus {
   outline: none;
-  border-color: #737df4;
-  box-shadow: 0 0 0 3px rgba(115, 125, 244, 0.2);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .customer-create__preview {
@@ -4142,7 +4122,7 @@ details.terms-card summary {
 }
 
 .customer-create__placeholder {
-  color: #8a91c2;
+  color: var(--text-3);
   font-size: 0.95rem;
 }
 
@@ -4280,11 +4260,11 @@ details.terms-card summary {
 }
 
 .customer-create__form select {
-  border: 1px solid #d4d7f2;
+  border: 1px solid var(--line-2);
   border-radius: 12px;
   padding: 0.6rem 0.8rem;
   font-size: 0.95rem;
-  background: #fff;
+  background: var(--surface-2);
   width: 100%;
   transition:
     border-color 0.2s ease,
@@ -4399,16 +4379,16 @@ details.terms-card summary {
   margin: 0;
   padding: 0.9rem 1.2rem;
   border-radius: 14px;
-  background: rgba(255, 200, 138, 0.18);
-  color: #a25a17;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-size: 0.95rem;
 }
 .customer-edit__notice {
   margin: 0;
   padding: 0.85rem 1.1rem;
   border-radius: 14px;
-  background: rgba(255, 220, 168, 0.18);
-  color: #a25a17;
+  background: var(--accent-soft);
+  color: var(--accent-text);
 }
 .customer-create__hero-card li {
   position: relative;
@@ -4426,8 +4406,8 @@ details.terms-card summary {
 .customer-create__form select {
   appearance: none;
   background-image:
-    linear-gradient(45deg, transparent 50%, #5f66e8 50%),
-    linear-gradient(135deg, #5f66e8 50%, transparent 50%);
+    linear-gradient(45deg, transparent 50%, var(--text-2) 50%),
+    linear-gradient(135deg, var(--text-2) 50%, transparent 50%);
   background-position:
     calc(100% - 20px) calc(50% - 5px),
     calc(100% - 15px) calc(50% - 5px);
@@ -5034,39 +5014,6 @@ details.terms-card summary {
   gap: 1rem;
 }
 
-/* Mobile nav dropdown */
-@media (max-width: 768px) {
-  .nav-links {
-    display: none; /* hidden by default */
-    position: absolute;
-    top: 100%;
-    right: 0;
-    background: #fff;
-    flex-direction: column;
-    width: 200px;
-    padding: 1rem;
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-  }
-
-  .nav-links.open {
-    display: flex;
-  }
-}
-
-/* Menu toggle */
-.menu-toggle {
-  display: none;
-  background: none;
-  border: none;
-  font-size: 24px;
-  cursor: pointer;
-}
-
-@media (max-width: 768px) {
-  .menu-toggle {
-    display: block;
-  }
-}
 .navbar {
   display: flex;
   justify-content: space-between; /* distribute brand and actions */
@@ -6600,86 +6547,68 @@ header .logo-img {
   border-radius: 8px;
 }
 
-header .menu-toggle {
+.site-header .menu-toggle {
   display: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: rgba(37, 99, 235, 0.12);
-  color: var(--text-primary);
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+  color: var(--text-1);
   cursor: pointer;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
 }
 
-header .menu-toggle:hover {
-  background: rgba(37, 99, 235, 0.18);
-  border-color: rgba(37, 99, 235, 0.28);
+.site-header .menu-toggle:hover {
+  background: var(--surface-2);
 }
 
-header .menu-toggle:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.45);
-  outline-offset: 3px;
+.site-header .menu-toggle[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-text);
+  color: var(--accent-text);
 }
 
-header .menu-toggle.is-open {
-  background: var(--accent);
-  border-color: rgba(37, 99, 235, 0.4);
-  color: var(--text-on-accent);
+.site-header .menu-toggle:focus-visible,
+.site-header .nav-links :is(a, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-header .menu-toggle__icon {
+.site-header .menu-toggle__icon {
   position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  width: 22px;
-  height: 16px;
+  inline-size: 20px;
+  block-size: 20px;
   pointer-events: none;
-  transition: transform 0.25s ease;
 }
 
-header .menu-toggle__icon span {
-  display: block;
-  height: 2px;
-  width: 100%;
-  border-radius: 999px;
+.site-header .menu-toggle__icon > span {
+  position: absolute;
+  inset: 9px 0 auto;
+  block-size: 2px;
+  border-radius: var(--radius-pill);
   background: currentColor;
-  transition:
-    transform 0.25s ease,
-    opacity 0.2s ease,
-    width 0.2s ease;
 }
 
-header .menu-toggle.is-open .menu-toggle__icon span {
-  width: 100%;
+.site-header .menu-toggle__icon > span:first-child {
+  transform: translateY(-6px);
 }
 
-header .menu-toggle.is-open .menu-toggle__icon span:nth-child(1) {
-  transform: translateY(4px) rotate(45deg);
+.site-header .menu-toggle__icon > span:last-child {
+  transform: translateY(6px);
 }
 
-header .menu-toggle.is-open .menu-toggle__icon span:nth-child(2) {
-  opacity: 0;
+.site-header .menu-toggle[aria-expanded="true"] .menu-toggle__icon > span:first-child {
+  transform: rotate(45deg);
 }
 
-header .menu-toggle.is-open .menu-toggle__icon span:nth-child(3) {
-  transform: translateY(-4px) rotate(-45deg);
+.site-header .menu-toggle[aria-expanded="true"] .menu-toggle__icon > span:nth-child(2) {
+  visibility: hidden;
 }
 
-header .menu-toggle:not(.is-open) .menu-toggle__icon span:nth-child(1) {
-  width: 65%;
-}
-
-header .menu-toggle:not(.is-open) .menu-toggle__icon span:nth-child(3) {
-  width: 85%;
+.site-header .menu-toggle[aria-expanded="true"] .menu-toggle__icon > span:last-child {
+  transform: rotate(-45deg);
 }
 
 .sr-only {
@@ -6812,69 +6741,82 @@ header .nav-actions .btn-glass {
     opacity: 1;
   }
 
-  header .navbar {
-    align-items: center;
-    min-height: var(--site-header-height, 64px);
+  .site-header .container.navbar {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    padding-inline: var(--mobile-gutter);
   }
 
-  header .menu-toggle {
-    display: inline-flex;
-    width: 40px;
-    height: 40px;
-    flex: 0 0 40px;
-    /* 這裡曾經寫死白色圖示 —— 頁首跟著 surface 走之後，在 day 的頁面上就是
-       白底白圖示，整顆按鈕看不見。 */
-    color: var(--text-1);
-    border-color: var(--line-2);
-    background: var(--surface-3);
+  .site-header .logo {
+    grid-column: 2;
+    justify-self: center;
   }
 
-  header .menu-toggle.is-open {
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border-color: transparent;
+  .site-header .menu-toggle {
+    display: grid;
+    grid-column: 3;
   }
 
-  header .nav-links {
+  .site-header .nav-links {
+    display: none;
     position: absolute;
-    top: calc(100% + 0.75rem);
-    left: clamp(1rem, 6vw, 1.5rem);
-    right: clamp(1rem, 6vw, 1.5rem);
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.65rem;
-    padding: 1.2rem;
-    /* 行動版展開的選單面板。它原本鎖死深藍，而連結文字已經跟著 surface 走 ——
-       在 day 的頁面上打開就是深底配深字，只有 2.6:1。 */
+    inset: calc(100% + 0.5rem) var(--mobile-gutter) auto auto;
+    box-sizing: border-box;
+    inline-size: min(22rem, calc(100% - var(--mobile-gutter) - var(--mobile-gutter)));
+    max-block-size: calc(100dvh - var(--site-header-height) - 1rem - env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+    padding: 0.65rem;
     background: var(--surface-1);
     border: 1px solid var(--line-1);
     border-radius: var(--radius-lg);
     box-shadow: var(--elev-3);
-    opacity: 0;
-    transform: translateY(-10px) scale(0.98);
-    pointer-events: none;
     z-index: 25;
   }
 
-  header .nav-links > a,
-  header .nav-links .nav-link {
-    border-radius: 0.85rem;
-    padding: 0.65rem 0.85rem;
+  .site-header .nav-links.open {
+    display: grid;
   }
 
-  header .nav-links.open {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    pointer-events: auto;
+  .site-header .nav-links > a {
+    min-height: 44px;
+    justify-content: flex-start;
+    padding: 0.65rem 0.8rem;
+    border-radius: var(--radius-md);
+    font-size: 0.95rem;
   }
 
-  header .nav-actions {
+  .site-header .nav-links > a[aria-current].active {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .site-header .nav-actions {
+    margin: 0.25rem 0 0;
+    padding-top: 0.5rem;
     border-top: 1px solid var(--line-1);
-    margin-left: 0;
-    padding-top: 0.75rem;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.55rem;
+  }
+
+  .site-header .nav-account {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+  }
+
+  .site-header .nav-account__hint {
+    display: block;
+    grid-column: 1 / -1;
+    text-align: center;
+  }
+
+  .site-header .nav-links .nav-actions .btn {
+    min-height: 44px;
+    justify-content: center;
   }
 
   header .nav-link--button,
@@ -8035,28 +7977,6 @@ header .nav-actions .btn-glass {
     max-width: none;
   }
 
-  header .menu-toggle {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    flex: 0 0 40px;
-  }
-
-  header .nav-links {
-    top: calc(100% + 0.55rem);
-    left: var(--mobile-gutter);
-    right: var(--mobile-gutter);
-    padding: 0.9rem;
-    max-height: calc(100svh - var(--header-height, 64px) - 1.4rem);
-    overflow: auto;
-  }
-
-  header .nav-links > a,
-  header .nav-links .nav-link {
-    padding: 0.75rem 0.9rem;
-    font-size: 0.95rem;
-  }
-
   header .nav-actions {
     width: 100%;
     display: grid;
@@ -8969,12 +8889,6 @@ header .nav-actions .btn-glass {
 }
 
 @media (max-width: 760px) {
-  header .menu-toggle {
-    width: 44px;
-    height: 44px;
-    flex-basis: 44px;
-  }
-
   header .nav-links > a,
   header .nav-links .nav-link,
   header .nav-actions .btn,

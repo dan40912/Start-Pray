@@ -19,6 +19,7 @@
     "db:studio": "prisma studio",
     "media:audit": "node scripts/audit-missing-media.js",
     "media:migrate": "node scripts/migrate-media-to-storage.js",
+    "media:single-cover": "node scripts/migrate-card-covers.mjs",
     "deploy:prod": "bash scripts/deploy-prod.sh",
     "seed:admins": "node scripts/seed-admins.js",
     "seed:demo": "node scripts/seed-demo.js",
@@ -26,6 +27,7 @@
     "migrate:approve-responses": "node scripts/approve-existing-responses.js",
     "qa": "node scripts/qa-flow.mjs",
     "qa:full": "node scripts/qa-flow.mjs full",
+    "qa:mcp": "node --env-file=.env scripts/qa-mcp-local.mjs",
     "i18n:check": "node scripts/check-i18n.cjs",
     "test:unit": "node scripts/run-unit-tests.cjs",
     "progress:sync": "python scripts/update_progress_tracker.py --event manual",
@@ -36,8 +38,10 @@
   "dependencies": {
     "@ckeditor/ckeditor5-build-classic": "^39.0.2",
     "@ckeditor/ckeditor5-react": "^6.3.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@prisma/client": "^6.19.2",
     "bcryptjs": "^3.0.3",
+    "jose": "6.3.1",
     "next": "^14.2.35",
     "otplib": "^12.0.1",
     "prisma": "^6.19.2",
@@ -46,7 +50,8 @@
     "react-dom": "^18.3.1",
     "sanitize-html": "^2.17.1",
     "sharp": "^0.33.5",
-    "three": "^0.184.0"
+    "three": "^0.184.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "eslint": "^8.57.1",

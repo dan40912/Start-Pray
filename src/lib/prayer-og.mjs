@@ -1,5 +1,6 @@
 import path from "node:path";
 import sharp from "sharp";
+import { formatPrayerOgTitle } from "./prayer-og-title.mjs";
 
 const fontfile = path.join(process.cwd(), "assets/fonts/NotoSansTC.ttf");
 const escapeMarkup = (text) =>
@@ -9,12 +10,7 @@ const escapeMarkup = (text) =>
   );
 
 export async function renderPrayerOg(rawTitle) {
-  const chars = Array.from(
-    String(rawTitle || "代禱")
-      .replace(/\s+/g, " ")
-      .trim() || "代禱"
-  );
-  const title = chars.length > 21 ? `${chars.slice(0, 20).join("")}…` : chars.join("");
+  const title = formatPrayerOgTitle(rawTitle);
   const renderText = (text, size) =>
     sharp({
       text: {

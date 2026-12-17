@@ -42,6 +42,7 @@ function buildHeroStats(stats, globalPrayers, locale = "zh-TW") {
 }
 
 const HERO_HALF_SIZE = 5;
+const HOME_CARD_LIMIT = 12;
 
 // 首頁輪播：留言最多的五則和最新的五則交錯排列。一打開就看得到「很多人在
 // 這裡禱告」的卡，也看得到剛剛才被送出的需要。兩邊重疊的卡只出現一次，
@@ -161,34 +162,6 @@ function HomeStructuredData({ stats, globalPrayerCount, text = PAGE_TEXT, locale
   );
 }
 
-function HomeProofSection({ text = PAGE_TEXT }) {
-  const promises = text.promises.map(([title, copy]) => ({ title, copy }));
-
-  return (
-    <section className="home-proof section" aria-labelledby="home-proof-title">
-      <div className="section__container home-proof__container">
-        <div className="home-proof__head">
-          <span>{text.proofEyebrow}</span>
-          <h2 id="home-proof-title">{text.proofTitle}</h2>
-          <p>{text.proofCopy}</p>
-        </div>
-
-        <div className="home-proof__promise" aria-labelledby="home-proof-promise-title">
-          <h3 id="home-proof-promise-title">{text.promiseTitle}</h3>
-          <div className="home-proof__promise-grid">
-            {promises.map((item) => (
-              <article key={item.title}>
-                <strong>{item.title}</strong>
-                <p>{item.copy}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function HomeFinalCta({ text = PAGE_TEXT, locale = "zh-TW" }) {
   return (
     <section className="home-final-cta section" aria-labelledby="home-final-cta-title">
@@ -232,7 +205,7 @@ async function HomeLandingContent({ locale: localeProp }) {
   const text = getDictionary(locale).home;
   const [categories, topCards, stats, globalPrayerCards, featuredPrayerCards] = await Promise.all([
     readActiveCategories(),
-    readHomeCards({ sort: "responses", limit: 12 }),
+    readHomeCards({ sort: "responses", limit: HOME_CARD_LIMIT + 1 }),
     readHomeStats(),
     prisma.homePrayerCard.findMany({
       where: {
@@ -286,7 +259,7 @@ async function HomeLandingContent({ locale: localeProp }) {
   // HomeGlobeHero is a client component, so Date/Decimal values from Prisma
   // have to be flattened the same way the other client props are.
   const clientGlobalPrayers = toClientValue(globalPrayers);
-  const featuredPrayers = toClientValue(buildHeroDeck(topCards, featuredPrayerCards));
+  const featuredPrayers = toClientValue(buildHeroDeck(topCards.slice(0, HOME_CARD_LIMIT), featuredPrayerCards));
 
   return (
     <>
@@ -296,12 +269,11 @@ async function HomeLandingContent({ locale: localeProp }) {
         <HomeStructuredData stats={heroStats} globalPrayerCount={globalPrayers.length} text={text} locale={locale} />
         <HomePrayerHero text={text} prayers={featuredPrayers} />
 
-        <HomeProofSection text={text} />
-
         <section>
           <HomePrayerExplorer
             initialCategories={clientCategories}
             initialCards={clientTopCards}
+            cardLimit={HOME_CARD_LIMIT}
             initialSort="responses"
             showSortControls
             intro={{
@@ -329,7 +301,7 @@ async function HomeLandingContent({ locale: localeProp }) {
 
         <section className="section home-platform-stats">
           <div className="section__container">
-            <PlatformStats items={platformStats} locale={locale} label={text.proofEyebrow} />
+            <PlatformStats items={platformStats} locale={locale} label={text.statsLabel} />
           </div>
         </section>
 

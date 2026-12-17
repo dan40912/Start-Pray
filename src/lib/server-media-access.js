@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-route-auth";
 import { readCustomerSessionFromRequest } from "@/lib/customer-session";
 import { buildMediaPublicUrl, isLegacyUnreferencedMedia } from "@/lib/server-media-storage";
+import { GALLERY_PREFIX, resolveSingleCardImage } from "./card-meta.js";
 import { mayReadMedia, cardMediaReference, responseMediaReference } from "./media-access-policy.js";
 
 export async function authorizeMediaRead(request, kind, segments) {
@@ -16,11 +17,11 @@ export async function authorizeMediaRead(request, kind, segments) {
     const decoded = decodeURIComponent(url);
     const variants = [...new Set([url, decoded])];
     const galleryFilters = variants.flatMap((value) => [
-      { meta: { array_contains: [`gallery::${value}`] } },
+      { meta: { array_contains: [`${GALLERY_PREFIX}${value}`] } },
       { meta: { path: "$.gallery", array_contains: [value] } },
-      { meta: { path: "$.entries", array_contains: [`gallery::${value}`] } },
-      { meta: { path: "$.info", array_contains: [`gallery::${value}`] } },
-      { meta: { equals: `gallery::${value}` } },
+      { meta: { path: "$.entries", array_contains: [`${GALLERY_PREFIX}${value}`] } },
+      { meta: { path: "$.info", array_contains: [`${GALLERY_PREFIX}${value}`] } },
+      { meta: { equals: `${GALLERY_PREFIX}${value}` } },
     ]);
     const cardSelect = {
       ownerId: true,
@@ -34,7 +35,7 @@ export async function authorizeMediaRead(request, kind, segments) {
         where: {
           OR: [{ image: { in: variants } }, { voiceHref: { in: variants } }, ...galleryFilters],
         },
-        select: cardSelect,
+        select: { ...cardSelect, image: true, voiceHref: true, meta: true },
       }),
       prisma.prayerResponse.findMany({
         where: { voiceUrl: { in: variants } },
@@ -56,7 +57,11 @@ export async function authorizeMediaRead(request, kind, segments) {
       }),
     ]);
     const references = [
-      ...cards.map(cardMediaReference),
+      ...cards.map((card) => {
+        const reference = cardMediaReference(card);
+        const isRetained = variants.includes(resolveSingleCardImage(card)) || variants.includes(card.voiceHref);
+        return { ...reference, public: reference.public && isRetained };
+      }),
       ...responses.map(responseMediaReference),
       ...profiles.map((user) => ({
         public: user.publicProfileEnabled && !user.isBlocked,
@@ -68,7 +73,10 @@ export async function authorizeMediaRead(request, kind, segments) {
 
     // Preserve access to files that predate media_upload/reference tracking.
     // A known private, moderated, or inactive reference always wins.
-    if (references.length === 0 && await isLegacyUnreferencedMedia(kind, segments)) return null;
+    const upload = references.length === 0
+      ? await prisma.mediaUpload.findFirst({ where: { url: { in: variants } } })
+      : null;
+    if (references.length === 0 && !upload && await isLegacyUnreferencedMedia(kind, segments)) return null;
 
     const customerToken = readCustomerSessionFromRequest(request);
     if (customerToken) {
@@ -78,10 +86,7 @@ export async function authorizeMediaRead(request, kind, segments) {
       });
       if (user && !user.isBlocked && user.sessionVersion === customerToken.sessionVersion) {
         if (mayReadMedia(references, user.id)) return null;
-        if (references.length === 0) {
-          const upload = await prisma.mediaUpload.findUnique({ where: { url } });
-          if (upload?.ownerId === user.id) return null;
-        }
+        if (upload?.ownerId === user.id) return null;
       }
     }
 

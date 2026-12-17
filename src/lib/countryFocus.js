@@ -3,6 +3,14 @@ const zhRegionNames =
     ? new Intl.DisplayNames(["zh-TW"], { type: "region" })
     : null;
 
+export const TAIPEI_LOCATION = {
+  locationKey: "taiwan",
+  locationCity: "Taipei",
+  locationCountry: "Taiwan",
+  locationLat: "25.033000",
+  locationLng: "121.565400",
+};
+
 const FEATURED_COUNTRIES = [
   {
     key: "taiwan",
@@ -15,7 +23,7 @@ const FEATURED_COUNTRIES = [
     lng: 120.95,
     globeHeight: 1800000,
     mapZoom: 8,
-    aliases: ["tw", "taipei", "台灣", "台湾", "台北"],
+    aliases: ["tw", "taipei", "台灣", "臺灣", "台湾", "台北", "臺北"],
   },
   {
     key: "japan",
@@ -41,7 +49,7 @@ const FEATURED_COUNTRIES = [
     lng: -98.5795,
     globeHeight: 5200000,
     mapZoom: 4,
-    aliases: ["us", "u.s.", "u.s.a.", "america", "united states", "美國", "美国"],
+    aliases: ["us", "u.s.", "u.s.a.", "america", "united states", "united states of america", "美國", "美国"],
   },
   {
     key: "korea",
@@ -264,7 +272,7 @@ export const HOT_COUNTRY_OPTIONS = HOT_COUNTRY_KEYS.map((key) =>
 function normalizeCountryQuery(value) {
   return String(value ?? "")
     .trim()
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[.,'’()]/g, "")
@@ -313,6 +321,19 @@ export function getCountrySuggestions(value, limit = 8) {
     .sort((a, b) => b.score - a.score || a.country.label.localeCompare(b.country.label))
     .slice(0, limit)
     .map((result) => result.country);
+}
+
+const countryCollator = new Intl.Collator("zh-TW");
+const countriesByLocalName = [...COUNTRY_FOCUS_OPTIONS].sort((a, b) =>
+  countryCollator.compare(a.localLabel, b.localLabel)
+);
+
+export function getCountryPickerOptions(value) {
+  const query = normalizeCountryQuery(value);
+  if (!query) return countriesByLocalName;
+
+  const exactCode = countriesByLocalName.find((country) => country.iso.toLowerCase() === query);
+  return exactCode ? [exactCode] : getCountrySuggestions(query, countriesByLocalName.length);
 }
 
 export function countryToLocationPayload(country) {

@@ -35,7 +35,7 @@ export default async function PrayforWallPage({ searchParams = {}, locale: local
   const initialSort = ALLOWED_SORTS.has(requestedSort) ? requestedSort : "responses";
   const [categories, topCards] = await Promise.all([
     readActiveCategories(),
-    readHomeCards({ sort: initialSort, limit: WALL_CARD_LIMIT }),
+    readHomeCards({ sort: initialSort, limit: WALL_CARD_LIMIT + 1 }),
   ]);
 
   return (
@@ -57,6 +57,7 @@ export default async function PrayforWallPage({ searchParams = {}, locale: local
             initialCategories={categories}
             initialCards={topCards}
             cardLimit={WALL_CARD_LIMIT}
+            mobileCardLimit={6}
             initialSort={initialSort}
             showSortControls
             sortOptions={localizedSortOptions}

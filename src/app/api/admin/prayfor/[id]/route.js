@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/admin-route-auth";
+import { parseCardMeta, resolveSingleCardImage } from "@/lib/card-meta";
+import { trackDetachedCardPhotos } from "@/lib/card-cover-storage.mjs";
 import { logAdminAction, logSystemError } from "@/lib/logger";
 import { buildThreadsPostText } from "@/lib/threads-publishing";
 import prisma from "@/lib/prisma";
@@ -47,7 +49,7 @@ function buildPrayforDetail(card) {
     id: card.id,
     title: card.title,
     description: card.description,
-    image: card.image,
+    image: resolveSingleCardImage(card),
     alt: card.alt,
     detailsHref: card.detailsHref,
     voiceHref: card.voiceHref,
@@ -199,6 +201,14 @@ export async function PATCH(request, { params }) {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+    if (image !== undefined) {
+      const current = await tx.homePrayerCard.findUnique({ where: { id: cardId } });
+      if (current) {
+        const { info, gallery } = parseCardMeta(current.meta);
+        if (gallery.length) updateData.meta = info;
+        await trackDetachedCardPhotos(tx, current, image);
+      }
+    }
     const updated = await tx.homePrayerCard.update({
       where: { id: cardId },
       data: updateData,
